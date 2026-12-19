@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="DEX_DARK">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CLR Cat</title>
+  <script src="http://127.0.0.1:43170/skins/dsc-load.js" data-rom="cc.clr" data-pick></script>
+  <link rel="stylesheet" href="/mypi/libs/colorpick/colorpick.css" />
+  <link rel="stylesheet" href="app.css?v=20261119-roles" />
+</head>
+<body>
+  <header class="dex-shell" data-deck-chrome data-deck-drag data-deck-drag-root data-deck-controls="min,max,close">
+    <span class="dex-shell-spine" aria-hidden="true"></span>
+    <span class="deck-chip dex-shell-chip" data-deck-menu title="CLR · Deck menu (Alt+M)">CLR</span>
+    <span class="deck-title dex-shell-mark" data-shell-stamp="FILED">CLR CAT</span>
+    <span class="deck-spacer"></span>
+    <span class="dex-shell-tape" aria-hidden="true"></span>
+    <div data-deck-window-controls></div>
+  </header>
+  <header class="mast">
+    <div>
+      <p class="house">CO.DCC · Dewey Catalog Co.</p>
+      <h1>CLR Cat</h1>
+    </div>
+    <p class="sku">002-CLR</p>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="Screens">
+    <button type="button" class="tab" data-tab="picker">Picker</button>
+    <button type="button" class="tab" data-tab="palette">Palette</button>
+    <button type="button" class="win-btn" id="split" title="Pop picker and palette into two windows">Split</button>
+    <button type="button" class="win-btn" id="join" title="Put them back in one window" hidden>Join</button>
+  </nav>
+
+  <div class="pane" id="pane-picker">
+    <div id="picker-host"></div>
+    <p class="pick-note" id="pick-note"></p>
+  </div>
+
+  <div class="pane" id="pane-palette">
+  <section class="favs">
+    <h2>Filed colors</h2>
+    <form id="save-form">
+      <input id="fav-name" type="text" placeholder="Name" maxlength="64" autocomplete="off" />
+      <input id="fav-tags" type="text" placeholder="Tags, comma separated" maxlength="120" autocomplete="off" />
+      <span class="chip now-chip" title="Color being filed"></span>
+      <button type="submit">File</button>
+    </form>
+    <input id="filter" type="search" placeholder="Filter by name or tag" autocomplete="off" />
+    <ul id="fav-list"></ul>
+  </section>
+  </div>
+
+  <script src="/mypi/libs/colorpick/colorpick.js"></script>
+  <script src="app.js?v=20261119-roles"></script>
+</body>
+</html>

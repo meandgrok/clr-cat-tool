@@ -1,0 +1,15 @@
+{
+    "title":  "CLR CAT",
+    "sku":  "cc.clr",
+    "id":  "cc-clr",
+    "profile":  "companion",
+    "width":  380,
+    "height":  640,
+    "debug":  false,
+    "port":  43175,
+    "spawn":  [
+                  "python",
+                  "prod\\clr_sys\\server.py"
+              ],
+    "description":  "A pocket color box. Pick, copy and file colors."
+}

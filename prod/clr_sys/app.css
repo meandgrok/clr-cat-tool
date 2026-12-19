@@ -1,0 +1,331 @@
+/* skinroles2 20261119: rules read --clr-* working tokens only.
+ * Block 1 = layout. Block 2 = CLR CAT's own look (the Dewey card-catalog paper it always fell back to).
+ * Block 3 maps every token to the shared --dex-role-* answers while a skin is painted; the title bar is
+ * then dex-shell.css. The checkerboard behind a see-through swatch is the same in every look.
+ * The ColorPick widget's own CSS (the shared colorpick lib) is untouched.
+ * Checked with the skin lint tool (target 0). See the skin shade spec. */
+:root {
+  --caption: var(--deck-caption-h, var(--pocket-caption-h, 36px));
+  --dex-cap-h: 36px;
+  color-scheme: dark light;
+}
+
+/* CLR CAT's own look */
+:root:not([data-dsc-skin]) {
+  --clr-paper: #f3ecdf;
+  --clr-ink: #1c1712;
+  --clr-rule: #c4b49a;
+  --clr-brass: #8a5a2a;
+  --clr-card: #fffaf2;
+  --clr-mute: #5c5348;
+  --clr-check-a: #d9d0c2;
+  --clr-check-b: #fff;
+  --clr-serif: Georgia, "Iowan Old Style", Palatino, serif;
+  --clr-serif-btn: Georgia, serif;
+  --clr-label: "Segoe UI", sans-serif;
+  --clr-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --clr-mono-meta: ui-monospace, Consolas, monospace;
+  --clr-field: var(--clr-card);
+  --clr-field-ink: var(--clr-ink);
+  --clr-field-edge: var(--clr-rule);
+  --clr-row: var(--clr-card);
+  --clr-row-edge: var(--clr-rule);
+  --clr-btn: var(--clr-card);
+  --clr-btn-ink: var(--clr-ink);
+  --clr-btn-edge: var(--clr-ink);
+  --clr-btn-r: 0;
+  --clr-btn-bevel: none;
+  --clr-wbtn: transparent;
+  --clr-wbtn-hover: transparent;
+  --clr-wbtn-edge: var(--clr-rule);
+  --clr-wbtn-r: 6px;
+  --clr-tab-ink: var(--clr-ink);
+  --clr-tab-on: var(--clr-card);
+  --clr-tab-on-ink: var(--clr-brass);
+  --clr-tab-r: 6px;
+  --clr-cp-on: var(--clr-brass);
+  --clr-cp-on-ink: var(--clr-card);
+  --clr-cap-bg: var(--clr-card);
+  --clr-cap-ink: var(--clr-ink);
+  --clr-cap-rule: var(--clr-rule);
+  --clr-cap-font: "Segoe UI", sans-serif;
+  --clr-chip-font: "Courier New", monospace;
+  --clr-chip: var(--clr-brass);
+  --clr-chip-ink: var(--clr-paper);
+  --clr-chip-r: 4px;
+}
+
+/* With a skin: every token answers from the shared roles */
+:root[data-dsc-skin] {
+  --clr-paper: var(--dex-role-app);
+  --clr-ink: var(--dex-role-ink);
+  --clr-rule: var(--dex-role-edge);
+  --clr-brass: var(--dex-role-select-mark);
+  --clr-card: var(--dex-role-card);
+  --clr-mute: var(--dex-role-mute);
+  --clr-check-a: #d9d0c2;
+  --clr-check-b: #fff;
+  --clr-serif: var(--dex-font-display);
+  --clr-serif-btn: var(--dex-role-btn-font);
+  --clr-label: var(--dex-role-font-label);
+  --clr-mono: var(--dex-role-font-mono);
+  --clr-mono-meta: var(--dex-role-font-mono);
+  --clr-field: var(--dex-role-field);
+  --clr-field-ink: var(--dex-role-field-ink);
+  --clr-field-edge: var(--dex-role-field-edge);
+  --clr-row: var(--dex-role-card);
+  --clr-row-edge: var(--dex-role-card-edge);
+  --clr-btn: var(--dex-role-btn);
+  --clr-btn-ink: var(--dex-role-btn-ink);
+  --clr-btn-edge: var(--dex-role-btn-edge);
+  --clr-btn-r: var(--dex-role-btn-radius);
+  --clr-btn-bevel: var(--dex-role-btn-bevel);
+  --clr-wbtn: var(--dex-role-btn);
+  --clr-wbtn-hover: var(--dex-role-btn-hover);
+  --clr-wbtn-edge: var(--dex-role-btn-edge);
+  --clr-wbtn-r: var(--dex-role-btn-radius);
+  --clr-tab-ink: var(--dex-role-tab-ink);
+  --clr-tab-on: var(--dex-role-tab-on);
+  --clr-tab-on-ink: var(--dex-role-tab-on-ink);
+  --clr-tab-r: var(--dex-role-radius-sm);
+  --clr-cp-on: var(--dex-role-select);
+  --clr-cp-on-ink: var(--dex-role-select-ink);
+  --clr-cap-bg: var(--dex-role-bar);
+  --clr-cap-ink: var(--dex-role-bar-ink);
+  --clr-cap-rule: var(--dex-role-bar-edge);
+  --clr-cap-font: var(--dex-role-font);
+  --clr-chip-font: var(--dex-role-font-label);
+  --clr-chip: var(--dex-role-chip);
+  --clr-chip-ink: var(--dex-role-chip-ink);
+  --clr-chip-r: var(--dex-role-chip-radius);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--clr-paper);
+  color: var(--clr-ink);
+  font: 14px/1.35 var(--clr-serif);
+}
+
+body {
+  padding: var(--caption) 14px 18px;
+}
+
+/* masthead: one slim line now that the title bar carries the CLR chip (skin polish 3) */
+.mast {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  border-bottom: 1px solid var(--clr-rule);
+  padding: 6px 0 4px;
+  margin-bottom: 8px;
+}
+.mast > div { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.mast .house { margin: 0; }
+.mast h1 { font-size: 15px; letter-spacing: 0.03em; }
+
+.house, .sku, .pick-note {
+  font-family: var(--clr-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 10px;
+}
+
+.house { margin: 0 0 2px; color: var(--clr-brass); }
+
+h1, h2 { font-weight: 600; margin: 0; }
+
+h1 { font-size: 22px; letter-spacing: 0.04em; }
+
+.sku { margin: 0; }
+
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--clr-brass);
+}
+
+button.open[data-hand="color"] { cursor: grab; }
+button.open[data-hand="color"]:active { cursor: grabbing; }
+
+.favs input {
+  font: 13px/1.2 var(--clr-mono);
+  color: var(--clr-field-ink);
+  background: var(--clr-field);
+  border: 1px solid var(--clr-field-edge);
+  padding: 7px 8px;
+  width: 100%;
+}
+
+.pick-note {
+  min-height: 1.2em;
+  margin: 6px 0 0;
+  color: var(--clr-mute);
+}
+
+.favs { margin-top: 14px; }
+
+.favs h2 {
+  font-size: 15px;
+  border-bottom: 1px solid var(--clr-rule);
+  padding-bottom: 4px;
+  margin-bottom: 8px;
+}
+
+#save-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+#save-form button, .row .drop {
+  border: 1px solid var(--clr-btn-edge);
+  background: var(--clr-btn);
+  color: var(--clr-btn-ink);
+  border-radius: var(--clr-btn-r);
+  box-shadow: var(--clr-btn-bevel);
+  font: 12px/1 var(--clr-serif-btn);
+  padding: 0 10px;
+  cursor: pointer;
+}
+
+#filter { margin-bottom: 8px; }
+
+#fav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.open {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--clr-row-edge);
+  background: var(--clr-row);
+  padding: 6px;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.chip {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--clr-ink);
+  background:
+    linear-gradient(var(--swatch), var(--swatch)),
+    repeating-conic-gradient(var(--clr-check-a) 0% 25%, var(--clr-check-b) 0% 50%) 0 0 / 8px 8px;
+}
+
+.row .name { font-size: 14px; }
+
+.row .meta {
+  font-family: var(--clr-mono-meta);
+  font-size: 11px;
+  color: var(--clr-mute);
+}
+
+.empty {
+  margin: 0;
+  color: var(--clr-mute);
+  font-size: 13px;
+}
+
+@media (max-width: 420px) {
+  #save-form { grid-template-columns: 1fr; }
+  #save-form button { padding: 8px; }
+}
+
+/* cc.clr tabs + split/join + copy options */
+.tabs { display: flex; gap: 6px; align-items: center; margin: 0 0 12px; border-bottom: 1px solid var(--clr-rule); }
+.tabs .tab, .tabs .win-btn {
+  font: 11px var(--clr-label); letter-spacing: 0.08em; text-transform: uppercase;
+  background: transparent; color: var(--clr-tab-ink); border: 1px solid transparent; border-bottom: 0;
+  padding: 6px 10px; border-radius: var(--clr-tab-r) var(--clr-tab-r) 0 0; cursor: pointer;
+}
+.tabs .tab.on { background: var(--clr-tab-on); border-color: var(--clr-rule); color: var(--clr-tab-on-ink); font-weight: 600; }
+.tabs .win-btn { margin-left: auto; border: 1px solid var(--clr-wbtn-edge); border-radius: var(--clr-wbtn-r); background: var(--clr-wbtn); color: var(--clr-btn-ink); box-shadow: var(--clr-btn-bevel); margin-bottom: 4px; padding: 4px 10px; }
+.tabs .win-btn:hover { color: var(--clr-brass); border-color: var(--clr-brass); background: var(--clr-wbtn-hover); }
+.pane[hidden], .tabs [hidden] { display: none !important; }
+.now-chip { flex: 0 0 auto; width: 26px; height: 26px; align-self: center; }
+#picker-host .cp {
+  max-width: none;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+}
+#picker-host .cp-swatch,
+#picker-host .cp-sv { border-color: var(--clr-ink); }
+#picker-host .cp-chip input[type="text"],
+#picker-host .cp-chip button,
+#picker-host .cp-pick,
+#picker-host .cp-tab {
+  background: var(--clr-btn);
+  color: var(--clr-btn-ink);
+  border-color: var(--clr-btn-edge);
+}
+#picker-host .cp-tab.is-on {
+  background: var(--clr-cp-on);
+  color: var(--clr-cp-on-ink);
+  border-color: var(--clr-cp-on);
+}
+
+/* Deck chrome (skin polish 2026-11-18): the same integrated title bar as TFC / CAB / MED.
+ * Own look only (:where keeps the old specificity); with a skin the bar is dex-shell.css. */
+header[data-deck-chrome] { box-sizing: border-box; margin: calc(-1 * var(--caption)) -14px 12px; }
+:where(:root:not([data-dsc-skin])) header[data-deck-chrome] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--dex-cap-h);
+  flex: 0 0 var(--dex-cap-h);
+  padding: 0 8px;
+  background: var(--clr-cap-bg);
+  color: var(--clr-cap-ink);
+  border-bottom: 1px solid var(--clr-cap-rule);
+  font: 13px/1 var(--clr-cap-font);
+  cursor: grab;
+  user-select: none;
+}
+/* skinroles: the painted bar keeps CLR's pull-up into the caption gap */
+:root[data-dsc-skin] header.dex-shell[data-deck-chrome] { margin: calc(-1 * var(--caption)) -14px 12px; }
+:where(:root:not([data-dsc-skin])) header[data-deck-chrome] .deck-chip {
+  cursor: pointer;
+  font-family: var(--clr-chip-font);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  background: var(--clr-chip);
+  color: var(--clr-chip-ink);
+  box-shadow: none;
+  padding: 2px 6px;
+  border-radius: var(--clr-chip-r);
+}
+header[data-deck-chrome] .deck-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+header[data-deck-chrome] .deck-spacer { flex: 1; }
+/* skinroles: the shell's spine and tape are skin-only; the rom's own look has no such pieces */
+:root:not([data-dsc-skin]) .dex-shell-spine, :root:not([data-dsc-skin]) .dex-shell-tape { display: none; }
