@@ -109,13 +109,14 @@ class UnsavedForm(BrowserBase):
     def test_host_query_reports_form_state(self):
         p = self.ctx.new_page()
         url = f"http://127.0.0.1:{self.port}/"
-        p.route("http://127.0.0.1:1/", lambda r: r.fulfill(
+        host_url = url + "__test_host"
+        p.route(host_url, lambda r: r.fulfill(
             status=200, content_type="text/html",
             body=f'<iframe src="{url}" style="width:1000px;height:700px"></iframe>'
                  '<script>window.replies=[];addEventListener("message",e=>{'
-                 'if(e.data&&e.data.desk==="cc.srf")replies.push(e.data)});<\/script>'))
-        p.goto("http://127.0.0.1:1/")
-        f = p.frames[1]
+                 'if(e.data&&e.data.desk==="cc.srf")replies.push(e.data)});</script>'))
+        p.goto(host_url)
+        f = p.locator("iframe").element_handle().content_frame()
         f.wait_for_selector("#btn-file-toggle")
 
         def query():

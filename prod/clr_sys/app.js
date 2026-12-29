@@ -645,6 +645,11 @@
     } else {
       btns[3].onclick = () => { closeMenu(); setRgb(color.r, color.g, color.b, color.a); state.fileOpen = true; render(); };
     }
+    if (state.eye.available || state.eye.browser) {
+      const sep = menu.querySelector(".sep");
+      sep.insertAdjacentHTML("beforebegin", menuButton("Pick from desktop", "rw-ic-dropper", "E"));
+      sep.previousElementSibling.onclick = () => { closeMenu(); pickDesktop(); };
+    }
     menuLayer._kind = "context";
     placeMenu(menu, null, ev.clientX, ev.clientY);
   }
