@@ -477,3 +477,49 @@ body.seated .rw-win-bar { display: none; }
   .rw-rail-search { padding: 0 6px; }
   .rw-place { overflow-wrap: anywhere; }
 }
+
+/* Rosewood appends its shared skin sheets after this file; #app keeps clrCAT's layout above them. */
+#app .rw-canvas { color: var(--clr-ink); }
+#app .rw-body.is-rail-shut { grid-template-columns: 52px minmax(0, 1fr); }
+#app .rw-body.is-rail-shut > .rw-rail { display: flex; }
+
+/* Keep the collapse/expand toggle at the same left edge in both states. */
+#app .rw-body .rw-rail > .rw-rail-top {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  align-items: center;
+  padding: 12px 8px 8px 9px;
+}
+#app .rw-body .rw-rail-top > #btn-rail { order: -1; padding: 0; }
+
+@media (max-width: 720px) {
+  #app .rw-body { grid-template-columns: 200px minmax(0, 1fr); }
+  #app .rw-body.is-rail-shut { grid-template-columns: 52px minmax(0, 1fr); }
+}
+
+@media (max-width: 480px) {
+  #app .rw-body { grid-template-columns: 124px minmax(0, 1fr); }
+  #app .rw-body.is-rail-shut { grid-template-columns: 52px minmax(0, 1fr); }
+  #app .rw-canvas { padding: 14px 10px 24px; }
+  #app .rw-body .rw-rail > .rw-rail-top { flex-wrap: wrap; gap: 6px 4px; padding: 12px 6px 8px 9px; }
+  #app .rw-body .rw-rail-search { flex: 0 0 100%; width: 100%; padding: 0 6px; order: 1; }
+  #app .rw-body .rw-rail-search input { font-size: 11px; }
+  #app .rw-body .rw-rail-search svg { display: none; }
+  #app .rw-body .rw-rail-scroll { padding-left: 5px; padding-right: 5px; }
+  #app .rw-body .rw-place { padding-left: 4px; padding-right: 4px; gap: 5px; font-size: 12px; }
+  #app .rw-body .rw-place .count { font-size: 11px; }
+  #app .picker-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  #app #picker-host .cp { min-width: 0; }
+  #app #picker-host .cp .cp-stage { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; }
+  #app #picker-host .cp .cp-swatch { width: 28px; min-height: 44px; }
+  #app #picker-host .cp .cp-sv { width: 100%; min-width: 0; min-height: 220px; }
+  #app #picker-host .cp .cp-chip {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 6px;
+  }
+  #app #picker-host .cp .cp-chip > span { grid-column: 1; grid-row: 1; }
+  #app #picker-host .cp .cp-chip-row { display: contents; }
+  #app #picker-host .cp .cp-chip input[type="text"] {
+    grid-column: 1 / -1; grid-row: 2; width: 100%; min-width: 0; padding-left: 8px; padding-right: 8px;
+  }
+  #app #picker-host .cp .cp-chip button { grid-column: 2; grid-row: 1; padding: 2px 8px; }
+}

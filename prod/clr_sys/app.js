@@ -61,7 +61,8 @@
 
   function applySkin(mode) {
     const theme = mode === "light" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", theme);
+    if (document.documentElement.getAttribute("data-theme") !== theme)
+      document.documentElement.setAttribute("data-theme", theme);
     state.skin = theme;
     const img = document.querySelector(".rw-cart-btn img");
     if (img) img.src = "assets/icons/" + theme + "/clrCAT_64.png";
@@ -80,6 +81,17 @@
   applySkin(skinFromHost() === "light" ? "light" : "dark");
   new MutationObserver(() => applySkin(skinFromHost() === "light" ? "light" : "dark"))
     .observe(document.documentElement, { attributes: true, attributeFilter: ["data-dsc-skin", "data-scheme"] });
+  document.addEventListener("dsc:change", () => applySkin(skinFromHost()));
+
+  function modeOfSkin(value) {
+    if (value && typeof value === "object") {
+      const scheme = String(value.scheme || "").toLowerCase();
+      if (scheme === "light" || scheme === "dark") return scheme;
+      value = value.code || value.name || value.label || "";
+    }
+    const id = String(value || "").toLowerCase();
+    return id.includes("alabaster") || id.includes("light") || id.includes("dxl") ? "light" : "dark";
+  }
 
   function send(msg) {
     if (!chan) return;
@@ -917,9 +929,12 @@
   window.addEventListener("message", (e) => {
     const d = e.data;
     if (!d || typeof d !== "object") return;
-    if (d.desk === "cc.srf" && (d.t === "skin" || d.t === "mindset")) {
-      const id = String(d.id || d.skin || "").toLowerCase();
-      applySkin(id.includes("alabaster") || id.includes("light") || id.includes("dxl") ? "light" : "dark");
+    if (d.desk === "cc.srf" && d.t === "skin") {
+      // Rosewood sends the whole skin object: { code, name, scheme, ... }.
+      if (d.skin && typeof d.skin === "object") applySkin(modeOfSkin(d.skin));
+      else applySkin(modeOfSkin(d.id || d.skin));
+    } else if (d.desk === "cc.srf" && d.t === "mindset" && d.skin) {
+      applySkin(modeOfSkin(d.skin));
     }
     if (d.desk === "cc.srf" && d.t === "query-dirty") {
       const st = dirtyState();

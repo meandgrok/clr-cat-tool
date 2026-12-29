@@ -13,7 +13,7 @@
 Identify the owner's computer, then ask the host for clrCAT's installed folder and active data folder. Never hardcode machine-specific paths. When clrCAT is seated in Rosewood OS, set `ROSEWOOD_APP_DATA_DIR` to the host's app-data folder for the CLI too; otherwise the CLI uses the standalone folder. Hosted clrCAT copies an existing standalone palette once and records that copy in `favorites-migration.done`.
 
 - `clr.py` lives at the root of the installed clrCAT folder.
-- Filed colors live in `favorites.json`. Standalone, that is `prod/safe_box/favorites.json`. Seated in Rosewood OS with `ROSEWOOD_APP_DATA_DIR` set, it is `app-data/clrCAT/favorites.json`. Set `CLR_DATA` to use another folder, for scratch tests.
+- Filed colors live in `favorites.json`. Standalone, that is `prod/safe_box/favorites.json`. Seated in Rosewood OS with `ROSEWOOD_APP_DATA_DIR` set, it is `app-data/clrCAT/favorites.json`. Set `CLR_DATA` to use another folder, for scratch tests. Deleting `favorites.json` starts fresh with an empty palette. After the initial migration, clrCAT does not restore the old standalone colors.
 - Read and write commands work on the file directly, server up or down. `view` commands tell the running window where to go (port `CLR_PORT`, default 43175).
 - Windows: `python clr.py ...` · macOS / Linux: `python3 clr.py ...`
 - All three systems use the same data-folder rules. On Windows, set a scratch folder in PowerShell with `$env:CLR_DATA = "$env:TEMP\clr-scratch"`.
@@ -185,7 +185,7 @@ Acceptance tasks: list filed colors; file a requested color; resolve an ambiguou
 
 Limitations:
 
-- The desktop eyedropper is interactive: it waits for the next click on the desktop. There is no CLI command that clicks for the owner. On Windows and on Linux with an X11 display it is available. On Wayland without X11, and on macOS, clrCAT says in the window that it isn't available. Chromium's own eyedropper may still work in the browser.
+- The desktop eyedropper is interactive: it waits for the next click on the desktop. There is no CLI command that clicks for the owner. On Windows and on Linux with an X11 display it is available. On Wayland without X11, and on macOS, clrCAT says in the window that it isn't available. Chromium's own eyedropper may still work in the browser. In the window, **Pick from desktop** is also available in the right-click menu.
 - Windows eyedropper behavior was not re-tested for this version.
 - No `--dry-run` and no revision check.
 - There is no CLI command for the window's File color form. The window warns before reloading or closing when that form has unsaved changes, and tells Rosewood OS that the window is unsaved.

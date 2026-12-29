@@ -253,5 +253,99 @@ class PickerLayout(BrowserBase):
                                    ("0", "#FF0000", "rgba(255, 0, 0, 1)")])
 
 
+class LiveSkin(BrowserBase):
+    def test_live_host_skin_switch_both_directions(self):
+        p = self.page
+        p.evaluate("window.__sameDocument = true")
+        import re
+        source=(Path(__file__).resolve().parents[1]/"prod/clr_sys/app.css").read_text()
+        css=sorted(set(re.findall(r"^\s*(--[\w-]+):",source.split("html, body")[0],re.M)))
+        self.assertIn("--clr-ink", css)
+        skins = [
+            ("dark", {"code": "cc.dex", "name": "DEX_DARK", "label": "Orbital Obsidian", "scheme": "dark"}, "#EFECE4"),
+            ("light", {"code": "cc.dxl", "name": "DEX_LIGHT", "label": "Solar Alabaster", "scheme": "light"}, "#16191F"),
+            ("dark", {"code": "cc.dex", "name": "DEX_DARK", "label": "Orbital Obsidian", "scheme": "dark"}, "#EFECE4"),
+        ]
+        seen = {}
+        for message_only in (True, False):
+            for theme, skin, ink in skins:
+                with self.subTest(theme=theme, message_only=message_only):
+                    p.evaluate("""({skin,message_only}) => {
+                      window.receivedSkin=false;
+                      window.addEventListener("message",e=>{
+                        if(e.data&&e.data.t==="skin")window.receivedSkin=true;
+                      },{once:true});
+                      window.postMessage({desk:"cc.srf",t:"skin",skin:skin,override:false},"*");
+                    }""", {"skin": skin, "message_only": message_only})
+                    p.wait_for_function("window.receivedSkin === true")
+                    if not message_only:
+                        p.evaluate("""skin => {
+                          const root=document.documentElement;
+                          root.setAttribute("data-dsc-skin",skin.code);
+                          root.setAttribute("data-theme",skin.name);
+                          root.setAttribute("data-scheme",skin.scheme);
+                          document.dispatchEvent(new CustomEvent("dsc:change",{detail:skin}));
+                        }""", skin)
+                    p.wait_for_function("t=>document.documentElement.getAttribute('data-theme')===t", arg=theme)
+                    actual=p.evaluate("""names=>{
+                      const s=getComputedStyle(document.documentElement);
+                      return Object.fromEntries(names.map(n=>[n,s.getPropertyValue(n).trim()]));
+                    }""", css)
+                    self.assertEqual(actual["--clr-ink"].upper(), ink)
+                    if theme in seen:
+                        self.assertEqual(actual, seen[theme])
+                    seen[theme]=actual
+                    self.assertTrue(p.evaluate("window.__sameDocument === true"))
+        self.assertNotEqual(seen["light"], seen["dark"])
+        p.evaluate("""() => {
+          document.documentElement.setAttribute("data-dsc-skin","cc.dxl");
+          document.documentElement.setAttribute("data-scheme","light");
+        }""")
+        p.evaluate("""() => new Promise(resolve=>{
+          window.addEventListener("message",()=>resolve(),{once:true});
+          window.postMessage({desk:"cc.srf",t:"skin",skin:{code:"cc.dxl",scheme:"light"}},"*");
+        })""")
+        p.evaluate("""() => new Promise(resolve=>{
+          window.addEventListener("message",()=>resolve(),{once:true});
+          window.postMessage({desk:"cc.srf",t:"mindset",id:"work"},"*");
+        })""")
+        self.assertEqual(p.evaluate("document.documentElement.dataset.theme"), "light")
+
+    def test_420_with_sidebar_open_and_collapsed(self):
+        p=self.page
+        p.set_viewport_size({"width":420,"height":900})
+        for skin in ("cc.dex","cc.dxl"):
+            p.evaluate("skin => window.postMessage({desk:'cc.srf',t:'skin',id:skin}, '*')", skin)
+            p.wait_for_function("t => document.documentElement.dataset.theme === t",
+                                arg="light" if skin == "cc.dxl" else "dark")
+            positions=[]
+            for shut in (False,True):
+                with self.subTest(skin=skin,collapsed=shut):
+                    current=p.locator(".rw-body").evaluate("e=>e.classList.contains('is-rail-shut')")
+                    if current!=shut:p.locator("#btn-rail").click()
+                    rgba=p.locator('.cp-chip input[aria-label="RGBA"]')
+                    rgba.fill("rgba(255, 255, 255, 0.555)")
+                    rgba.press("Tab")
+                    m=p.evaluate("""() => {
+                      const sq=document.querySelector('.cp-sv').getBoundingClientRect();
+                      const t=document.querySelector('#btn-rail').getBoundingClientRect();
+                      const fields=[...document.querySelectorAll('.cp-chip input[type=text]')].filter(e=>['Hex','RGBA'].includes(e.getAttribute('aria-label'))).map(e=>{
+                        const s=getComputedStyle(e),c=document.createElement('canvas').getContext('2d');
+                        c.font=s.font;
+                        return {value:e.value,text:c.measureText(e.value).width,
+                          room:e.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)};
+                      });
+                      return {square:[sq.width,sq.height],toggle:[t.x,t.y,t.width,t.height],fields};
+                    }""")
+                    self.assertGreaterEqual(m["square"][0],200,m)
+                    self.assertGreaterEqual(m["square"][1],180,m)
+                    self.assertEqual(len(m["fields"]),2)
+                    for field in m["fields"]:
+                        self.assertLessEqual(field["text"],field["room"]+.5,m)
+                    self.assertTrue(p.locator(".rw-rail").is_visible())
+                    positions.append(m["toggle"])
+            self.assertEqual(positions[0],positions[1])
+
+
 if __name__ == "__main__":
     unittest.main()
