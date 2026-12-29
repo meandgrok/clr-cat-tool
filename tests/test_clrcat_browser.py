@@ -171,8 +171,9 @@ class PickerLayout(BrowserBase):
                     from PIL import Image
                     im = Image.open(io.BytesIO(hue.screenshot())).convert("RGB")
                     middle = im.height // 2
-                    red, green, blue = [im.getpixel((int(im.width * x), middle)) for x in (0.04, 0.34, 0.67)]
-                    self.assertTrue(red[0] > 180 and red[1] < 130 and red[2] < 100, red)
+                    green, blue = [im.getpixel((int(im.width * x), middle)) for x in (0.34, 0.67)]
+                    left = [im.getpixel((x, middle)) for x in range(0, max(1, im.width // 4))]
+                    self.assertTrue(any(r > 180 and g < 100 and b < 100 for r, g, b in left), left)
                     self.assertTrue(green[1] > 180 and green[2] < 130, green)
                     self.assertTrue(blue[2] > 180 and blue[0] < 150, blue)
                     hue.focus()

@@ -56,9 +56,7 @@ window instead of offering the button.
 ### Tests
 
 ```
-python prod/clr_sys/test_colorpick_serve.py
-python -m unittest discover -s tests
-python -m unittest discover -s prod/clr_sys/vendor/colorpick/tests
+python -m pytest -q
 node prod/clr_sys/vendor/colorpick/tests/test_color.js
 ```
 

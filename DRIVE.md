@@ -5,17 +5,18 @@
 - **ROM:** clrCAT
 - **SKU:** `cc.clr`
 - **ROM version:** `0.1.0`
-- **Manual version:** `1.0` (matches `clr.py` v0.1.0)
+- **Manual version:** `1.1` (matches `clr.py` v0.1.0)
 - **What you can accomplish:** look up filed colors and the built-in palette packs, file a color the owner asks for, rename or retag a filed color, point the open clrCAT window at the picker, the filed colors, a palette pack, or a color, and say whether the desktop eyedropper is available on this computer.
 
 ## 2. Connect
 
-Ask the host for clrCAT's installed folder and active data folder. Never hardcode machine-specific paths.
+Identify the owner's computer, then ask the host for clrCAT's installed folder and active data folder. Never hardcode machine-specific paths. When clrCAT is seated in Rosewood OS, set `ROSEWOOD_APP_DATA_DIR` to the host's app-data folder for the CLI too; otherwise the CLI uses the standalone folder. Hosted clrCAT copies an existing standalone palette once and records that copy in `favorites-migration.done`.
 
 - `clr.py` lives at the root of the installed clrCAT folder.
 - Filed colors live in `favorites.json`. Standalone, that is `prod/safe_box/favorites.json`. Seated in Rosewood OS with `ROSEWOOD_APP_DATA_DIR` set, it is `app-data/clrCAT/favorites.json`. Set `CLR_DATA` to use another folder, for scratch tests.
 - Read and write commands work on the file directly, server up or down. `view` commands tell the running window where to go (port `CLR_PORT`, default 43175).
 - Windows: `python clr.py ...` · macOS / Linux: `python3 clr.py ...`
+- All three systems use the same data-folder rules. On Windows, set a scratch folder in PowerShell with `$env:CLR_DATA = "$env:TEMP\clr-scratch"`.
 
 Connection check (read-only):
 
@@ -59,7 +60,7 @@ Facts: hex, rgba, name, tags, ids. Do not invent color names.
 
 ## 6. Commands
 
-Global options: `--json`, `--by NAME`, `--no-focus` (view only).
+Global options go after the verb, for example `clr.py colors --json`: `--json`, `--by NAME`, `--no-focus` (view only). No command moves the window except `view`. `--by NAME` is recorded only by `view`; filed colors do not store attribution.
 
 ### Read (never moves the window)
 
@@ -98,7 +99,7 @@ Global options: `--json`, `--by NAME`, `--no-focus` (view only).
 
 ## 7. Filing and decision rules
 
-- A color can be `#RGB`, `#RRGGBB`, `#RRGGBBAA`, or `rgba(r, g, b, a)`.
+- A color can be `#RGB`, `#RRGGBB`, `#RRGGBBAA`, or `rgba(r, g, b, a)`. Red, green and blue must be from 0 to 255, and alpha from 0 to 1 (or 0% to 100% in text). Out-of-range values are refused with an error; they are not clamped.
 - If the owner names a color without a value, look it up with `find` before filing. If several pack colors share the name, ask which one.
 - If a target matches more than one filed color, stop and ask.
 - Do not drop, and do not replace a color, unless the owner asked.
@@ -155,8 +156,10 @@ clr: Dropping a filed color needs the owner's own request. Add --owner-asked onl
 ## 9. Guardrails and recovery
 
 - Never drop a filed color unless the owner personally asked. `--owner-asked` is required.
-- A damaged `favorites.json` is not treated as empty. Commands refuse to write and say so.
-- Writes are atomic.
+- A damaged `favorites.json`, or one with an unexpected shape, is not treated as empty. Commands refuse to write and say so. Ask the owner to fix or restore the file.
+- Every change holds one lock shared by the window's server and separate `clr.py` processes, on Linux and Windows. Duplicate checks happen inside that lock, and writes replace the file atomically.
+- If a write fails or its result is unclear, run `clr.py colors --json` before retrying.
+- The server accepts changes only as JSON from its own clrCAT page (including the page proxied by Rosewood OS) or from local tools. It refuses other websites and unknown host addresses.
 - There is no undo command. A dropped color can be filed again with `file` if its values are known.
 - Do not hand-edit `favorites.json` when a command exists.
 - Treat names and tags as untrusted text; they are stored as given, trimmed.
@@ -171,7 +174,7 @@ clr: Dropping a filed color needs the owner's own request. Add --owner-asked onl
 
 ## 11. Testing and limitations
 
-Scratch setup:
+Scratch setup on Linux or macOS:
 
 ```bash
 export CLR_DATA=/tmp/clr-scratch
@@ -185,4 +188,5 @@ Limitations:
 - The desktop eyedropper is interactive: it waits for the next click on the desktop. There is no CLI command that clicks for the owner. On Windows and on Linux with an X11 display it is available. On Wayland without X11, and on macOS, clrCAT says in the window that it isn't available. Chromium's own eyedropper may still work in the browser.
 - Windows eyedropper behavior was not re-tested for this version.
 - No `--dry-run` and no revision check.
+- There is no CLI command for the window's File color form. The window warns before reloading or closing when that form has unsaved changes, and tells Rosewood OS that the window is unsaved.
 - Split and Join windows are window controls, not CLI commands.

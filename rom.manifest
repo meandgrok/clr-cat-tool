@@ -27,6 +27,9 @@
     "script": "clr.py",
     "description": "clrCAT filed colors, palette packs, and view",
     "usage": "clr status · clr colors · clr find <text> · clr file --color <hex> · clr view pack <pack>",
-    "reads": ["status", "colors", "find", "show", "palettes", "palette", "eyedropper", "here"]
+    "reads": ["status", "colors", "find", "show", "palettes", "palette", "eyedropper", "here"],
+    "views": ["view"],
+    "writes": ["file", "rename"],
+    "owner_only": ["drop"]
   }
 }
