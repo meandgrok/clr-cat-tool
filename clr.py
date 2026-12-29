@@ -44,8 +44,8 @@ def fail(args, msg, code=1):
 def load(args):
     try:
         return S.load_favs()
-    except S.FavsUnreadable:
-        raise SystemExit(fail(args, "The filed colors file can't be read. Nothing was changed."))
+    except S.FavsUnreadable as exc:
+        raise SystemExit(fail(args, S.unreadable(exc)["error"]))
 
 
 def line(c):
@@ -307,7 +307,10 @@ def main(argv=None):
     args = build().parse_args(argv)
     if args.cmd == "view" and args.what == "color" and args.pack and not args.color:
         args.color = args.pack
-    return args.fn(args)
+    try:
+        return args.fn(args)
+    except S.FavsUnreadable as exc:
+        return fail(args, S.unreadable(exc)["error"])
 
 
 if __name__ == "__main__":

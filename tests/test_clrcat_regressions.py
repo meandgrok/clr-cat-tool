@@ -59,7 +59,7 @@ class Scratch(unittest.TestCase):
                 s.bind(("127.0.0.1", 0))
                 self.port = s.getsockname()[1]
             env = dict(self.env, CLR_PORT=str(self.port))
-            self.proc = subprocess.Popen([sys.executable, str(root / "prod/clr_sys/server.py")],
+            self.proc = subprocess.Popen([sys.executable, "-u", str(root / "prod/clr_sys/server.py")],
                                          env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             line = self.proc.stdout.readline()
             self.assertIn("http://", line)
@@ -233,6 +233,86 @@ with S._fav_lock:
                 holder.wait()
             holder.stdin.close()
             holder.stdout.close()
+
+
+class UnexpectedFiles(Scratch):
+    def test_unexpected_shapes_are_refused_by_every_write(self):
+        d = document()
+        no_colors = dict(d); del no_colors["colors"]
+        bad_entry = dict(COLOR); del bad_entry["id"]
+        cases = [
+            b"", b"{not json", b"\xff\xfe", b"[]", b"null", b'"text"', b"3", b"{}",
+        ]
+        objs = [
+            no_colors,
+            dict(d, colors={}), dict(d, colors={"a": COLOR}), dict(d, colors=None),
+            dict(d, colors=""), dict(d, colors=0),
+            dict(d, schema="other"), dict(d, sku="other"), dict(d, extra=[1]),
+            dict(d, colors=[COLOR, "red"]), dict(d, colors=[None]),
+            dict(d, colors=[bad_entry]), dict(d, colors=[dict(COLOR, note="keep me")]),
+            dict(d, colors=[dict(COLOR, tags="sea")]), dict(d, colors=[dict(COLOR, r="38")]),
+        ]
+        cases += [json.dumps(o).encode() for o in objs]
+        cases.append(b'{"schema":"dcc-clr-favorites.v1","sku":"CO.DCC-002-CLR","colors":[1],"colors":[]}')
+        self.start(use_main=True)
+        for raw in cases:
+            with self.subTest(raw=raw[:100]):
+                self.file.write_bytes(raw)
+                for method, path, body in [
+                    ("GET", "/api/favorites", None),
+                    ("POST", "/api/favorites", {"color": "#000000"}),
+                    ("PUT", "/api/favorites/b0fba3d0", {"name": "Changed"}),
+                    ("DELETE", "/api/favorites/b0fba3d0", {}),
+                ]:
+                    st, out = self.req(method, path, body)
+                    self.assertEqual(st, 500, (method, out))
+                    self.assertIn("nothing was changed", out["error"].lower())
+                self.assertTrue(self.req("GET", "/api/state")[1]["unreadable"])
+                self.assertEqual(self.file.read_bytes(), raw)
+
+        # CLI commands against a representative subset.
+        for raw in [json.dumps(dict(d, colors={})).encode(), json.dumps(no_colors).encode(),
+                    json.dumps(dict(d, colors=[None])).encode(), b"[]"]:
+            self.file.write_bytes(raw)
+            for args in [("colors",), ("file", "--color", "#000000"),
+                         ("rename", "b0fba3d0", "--name", "Changed"),
+                         ("drop", "b0fba3d0", "--owner-asked")]:
+                r = self.cli(*args, "--json")
+                self.assertNotEqual(r.returncode, 0, args)
+                self.assertIn("nothing was changed", json.loads(r.stdout)["error"].lower())
+                self.assertEqual(self.file.read_bytes(), raw)
+        self.stop()
+        raw = json.dumps(dict(d, colors={})).encode()
+        self.file.write_bytes(raw)
+        self.start(use_main=True)
+        self.assertEqual(self.file.read_bytes(), raw)
+
+    def test_save_itself_refuses_unexpected_data(self):
+        code = r"""
+import sys, json
+sys.path.insert(0, sys.argv[1])
+import server as S
+count = 0
+for bad_existing in (False, True):
+    if bad_existing:
+        S.FAVS.write_text(json.dumps(dict(S.empty_doc(), colors={})))
+    before = S.FAVS.read_bytes()
+    try:
+        S.save_favs(S.empty_doc() if bad_existing else dict(S.empty_doc(), colors={}))
+    except S.FavsUnreadable:
+        count += 1
+    assert S.FAVS.read_bytes() == before
+assert count == 2, count
+"""
+        r = subprocess.run([sys.executable, "-c", code, str(ROOT / "prod/clr_sys")],
+                           env=self.env, text=True, capture_output=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_valid_file_with_bom_and_empty_list_work(self):
+        self.file.write_bytes(b"\xef\xbb\xbf" + json.dumps(document([])).encode())
+        r = self.cli("file", "--color", "#FFFFFF80", "--name", "White")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(len(self.doc()["colors"]), 1)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ from __future__ import annotations
 import errno
 import functools
 import json
+import math
 import mimetypes
 import shutil
 import threading
@@ -200,33 +201,76 @@ def favs_transaction(fn):
     return wrapped
 
 
+COLOR_FIELDS = {"id", "name", "tags", "hex", "r", "g", "b", "a"}
+
+
+def _number_in(v: Any, low: float, high: float) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and low <= v <= high and math.isfinite(v)
+
+
+def check_favs(doc: Any) -> dict[str, Any]:
+    if not isinstance(doc, dict):
+        raise FavsUnreadable("the file is not a JSON object")
+    if "colors" not in doc:
+        raise FavsUnreadable("'colors' is missing")
+    if not isinstance(doc["colors"], list):
+        raise FavsUnreadable("'colors' is not a list")
+    if set(doc) != {"schema", "sku", "colors"}:
+        missing = sorted({"schema", "sku", "colors"} - set(doc))
+        extra = sorted(str(k) for k in set(doc) - {"schema", "sku", "colors"})
+        parts = []
+        if missing:
+            parts.append("missing " + ", ".join(missing))
+        if extra:
+            parts.append("unexpected " + ", ".join(extra))
+        raise FavsUnreadable("unexpected file contents: " + "; ".join(parts))
+    if doc["schema"] != SCHEMA:
+        raise FavsUnreadable("unknown schema")
+    if doc["sku"] != SKU:
+        raise FavsUnreadable("unknown sku")
+    for i, c in enumerate(doc["colors"], 1):
+        bad = f"color {i} does not have the expected fields"
+        if not isinstance(c, dict) or set(c) != COLOR_FIELDS:
+            raise FavsUnreadable(bad)
+        if (not isinstance(c["id"], str) or not c["id"] or not isinstance(c["name"], str)
+                or not isinstance(c["tags"], list) or not all(isinstance(t, str) for t in c["tags"])
+                or not isinstance(c["hex"], str)
+                or not re.fullmatch(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})", c["hex"])
+                or not all(_number_in(c[k], 0, 255) for k in ("r", "g", "b"))
+                or not _number_in(c["a"], 0, 1)):
+            raise FavsUnreadable(bad)
+    return doc
+
+
+def _unique_keys(pairs):
+    result = {}
+    for k, v in pairs:
+        if k in result:
+            raise FavsUnreadable(f"duplicate field '{k}'")
+        result[k] = v
+    return result
+
+
 @favs_transaction
 def load_favs() -> dict[str, Any]:
     """Read filed colors. A damaged file raises instead of reading as empty, so the
     next save can never silently replace colors that are still on disk."""
-    if not FAVS.is_file():
+    if not os.path.lexists(FAVS):
         return empty_doc()
     try:
-        doc = json.loads(FAVS.read_text(encoding="utf-8-sig"))
+        doc = json.loads(FAVS.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_keys)
+    except FavsUnreadable:
+        raise
     except Exception as exc:
-        raise FavsUnreadable(str(exc)) from exc
-    if not isinstance(doc, dict):
-        raise FavsUnreadable("favorites file is not an object")
-    colors = doc.get("colors")
-    if not isinstance(colors, list):
-        colors = []
-    return {"schema": SCHEMA, "sku": SKU, "colors": colors}
+        raise FavsUnreadable("the file is empty, unreadable or not valid JSON") from exc
+    return check_favs(doc)
 
 
 @favs_transaction
 def save_favs(doc: dict[str, Any]) -> None:
     """Write the same schema, sku and color fields as before, atomically."""
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    out = {
-        "schema": SCHEMA,
-        "sku": SKU,
-        "colors": doc.get("colors") or [],
-    }
+    load_favs()  # never replace a file whose current contents are unexpected
+    out = check_favs(doc)
     _atomic_write(FAVS, (json.dumps(out, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
 
 
@@ -563,7 +607,8 @@ def parse_color_text(raw: Any) -> dict[str, Any] | None:
     return None
 
 
-UNREADABLE = {"ok": False, "error": "The filed colors file can't be read, so nothing was changed. Fix or restore favorites.json first."}
+def unreadable(exc: Exception) -> dict[str, Any]:
+    return {"ok": False, "error": f"The filed colors file can't be read ({exc}), so nothing was changed. Fix or restore favorites.json first."}
 
 
 def safe_colorpick_file(url_path: str, root: Path | None = None) -> Path | None:
@@ -623,8 +668,8 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/favorites":
             try:
                 self._json(200, load_favs())
-            except FavsUnreadable:
-                self._json(500, UNREADABLE)
+            except FavsUnreadable as exc:
+                self._json(500, unreadable(exc))
             return
         if path == "/api/pick/status":
             st = eyedropper_status()
@@ -720,8 +765,8 @@ class Handler(SimpleHTTPRequestHandler):
         with _fav_lock:
             try:
                 doc = load_favs()
-            except FavsUnreadable:
-                self._json(500, UNREADABLE)
+            except FavsUnreadable as exc:
+                self._json(500, unreadable(exc))
                 return
             doc["colors"].insert(0, color)
             save_favs(doc)
@@ -742,8 +787,8 @@ class Handler(SimpleHTTPRequestHandler):
         with _fav_lock:
             try:
                 doc = load_favs()
-            except FavsUnreadable:
-                self._json(500, UNREADABLE)
+            except FavsUnreadable as exc:
+                self._json(500, unreadable(exc))
                 return
             for i, c in enumerate(doc["colors"]):
                 if c.get("id") == fid:
@@ -773,8 +818,8 @@ class Handler(SimpleHTTPRequestHandler):
         fid = unquote(path[len(prefix) :]).strip("/")
         try:
             doc = load_favs()
-        except FavsUnreadable:
-            self._json(500, UNREADABLE)
+        except FavsUnreadable as exc:
+            self._json(500, unreadable(exc))
             return
         nxt = [c for c in doc["colors"] if c.get("id") != fid]
         if len(nxt) == len(doc["colors"]):

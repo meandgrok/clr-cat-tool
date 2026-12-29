@@ -516,7 +516,7 @@
       if (!ok) return;
       const res = await fetch("/api/favorites/" + encodeURIComponent(id), { method: "DELETE" });
       const doc = await res.json();
-      if (!doc.ok) { toast("Couldn't drop that color.", "error"); return; }
+      if (!doc.ok) { toast(doc.error || "Couldn't drop that color.", "error"); return; }
       state.favorites = doc.colors;
       if (state.selectedId === id) state.selectedId = "";
       render();
