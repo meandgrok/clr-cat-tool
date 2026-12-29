@@ -4,3 +4,4 @@ __pycache__/
 desk-server.log
 prod/safe_box/clr-view.json
 prod/safe_box/*.tmp
+prod/safe_box/
