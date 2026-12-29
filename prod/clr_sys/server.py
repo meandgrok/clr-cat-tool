@@ -19,7 +19,7 @@ import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlparse
+from urllib.parse import unquote, urlparse, urlsplit
 
 ROOT = Path(__file__).resolve().parent  # clr_sys
 PROD = ROOT.parent
@@ -636,7 +636,9 @@ class Handler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
     def end_headers(self) -> None:
-        if not self.path.startswith("/api/"):
+        if self.close_connection and self.request_version != "HTTP/1.0":
+            self.send_header("Connection", "close")
+        if not getattr(self, "path", "").startswith("/api/"):
             self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
         super().end_headers()
 
@@ -652,13 +654,100 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _allowed_hosts(self) -> set[str]:
+        address = self.server.server_address
+        port = int(address[1])
+        names = {"127.0.0.1", "localhost", "[::1]"}
+        bound = str(HOST).strip().lower()
+        if bound and bound not in ("0.0.0.0", "::", ""):
+            names.add(f"[{bound}]" if ":" in bound and not bound.startswith("[") else bound)
+        allowed = {f"{n}:{port}" for n in names}
+        if port == 80:
+            allowed.update(names)
+        return allowed
+
+    def parse_request(self) -> bool:
+        """One guard for every request, before any route handler runs."""
+        if not super().parse_request():
+            return False
+        self._guarded_body = {}
+        problem = None
+        hosts = self.headers.get_all("Host") or []
+        host = hosts[0].strip().lower() if len(hosts) == 1 else ""
+        is_write = self.command not in ("GET", "HEAD")
+        if not host or host not in self._allowed_hosts():
+            problem = (403, "clrCAT refused this request because it used a different host address.")
+        elif is_write:
+            origins = self.headers.get_all("Origin") or []
+            if origins and (len(origins) != 1 or origins[0].lower() != "http://" + host):
+                problem = (403, "clrCAT refused this change because it came from another website.")
+            elif not origins and self.headers.get("Referer") is not None:
+                refs = self.headers.get_all("Referer") or []
+                try:
+                    ref = urlsplit(refs[0])
+                    same = len(refs) == 1 and ref.scheme.lower() == "http" and ref.netloc.lower() == host
+                except ValueError:
+                    same = False
+                if not same:
+                    problem = (403, "clrCAT refused this change because it came from another website.")
+            if problem is None:
+                site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+                if site and site not in ("same-origin", "none"):
+                    problem = (403, "clrCAT refused this change because it came from another website.")
+
+        if problem is None and not is_write:
+            return True
+
+        # Read a bounded request body even when refusing, so the client receives the answer.
+        lengths = self.headers.get_all("Content-Length") or []
+        raw = b""
+        body_problem = None
+        try:
+            if self.headers.get("Transfer-Encoding") is not None or len(lengths) > 1:
+                raise ValueError()
+            n = int(lengths[0]) if lengths else 0
+            if n < 0:
+                raise ValueError()
+        except ValueError:
+            n = 0
+            body_problem = (400, "clrCAT couldn't read this request.")
+        if n > 1024 * 1024:
+            body_problem = (413, "This request is too large.")
+        elif n:
+            self.connection.settimeout(10)
+            try:
+                raw = self.rfile.read(n)
+            except OSError:
+                body_problem = (400, "clrCAT couldn't read this request.")
+            finally:
+                self.connection.settimeout(None)
+
+        if problem is None and is_write:
+            types = self.headers.get_all("Content-Type") or []
+            media = types[0].split(";", 1)[0].strip().lower() if len(types) == 1 else ""
+            if media != "application/json":
+                problem = (415, "clrCAT only accepts changes sent as JSON.")
+        if problem is None:
+            problem = body_problem
+        if problem is None and is_write and raw:
+            try:
+                data = json.loads(raw.decode("utf-8"))
+                if not isinstance(data, dict):
+                    raise ValueError()
+                self._guarded_body = data
+            except Exception:
+                problem = (400, "clrCAT expected a JSON object. Nothing was changed.")
+        elif problem is None and is_write and not raw:
+            problem = (400, "clrCAT expected a JSON object. Nothing was changed.")
+
+        if problem is not None:
+            self.close_connection = True
+            self._json(problem[0], {"ok": False, "error": problem[1]})
+            return False
+        return True
+
     def _read_json(self) -> dict[str, Any]:
-        n = int(self.headers.get("Content-Length") or 0)
-        if n <= 0:
-            return {}
-        body = self.rfile.read(n)
-        data = json.loads(body.decode("utf-8"))
-        return data if isinstance(data, dict) else {}
+        return self._guarded_body
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path

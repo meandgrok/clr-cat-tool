@@ -315,5 +315,92 @@ assert count == 2, count
         self.assertEqual(len(self.doc()["colors"]), 1)
 
 
+class RequestGuard(Scratch):
+    ROUTES = [
+        ("POST", "/api/favorites", {"color": "#112233", "name": "Added"}),
+        ("PUT", "/api/favorites/b0fba3d0", {"name": "Changed"}),
+        ("DELETE", "/api/favorites/b0fba3d0", {}),
+        ("POST", "/api/view", {"place": "filed"}),
+        ("POST", "/api/pick", {}),
+    ]
+
+    def snapshot(self):
+        return {p.name: p.read_bytes() for p in self.data.iterdir() if not p.name.endswith(".lock")}
+
+    def test_foreign_and_non_json_writes_are_rejected(self):
+        self.first_port = 0
+        self.start_recorded()
+        before = self.snapshot()
+        origin_cases = [
+            ({"Origin": "http://foreign.example"}, 403),
+            ({"Origin": "null"}, 403),
+            ({"Origin": f"http://127.0.0.1:{self.port + 1}"}, 403),
+            ({"Origin": f"https://127.0.0.1:{self.port}"}, 403),
+            ({"Host": f"foreign.example:{self.port}"}, 403),
+            ({"Host": f"127.0.0.1:{self.port + 1}"}, 403),
+            ({"Host": f"foreign.example:{self.port}", "Origin": f"http://foreign.example:{self.port}"}, 403),
+            ({"Referer": "http://foreign.example/page"}, 403),
+            ({"Sec-Fetch-Site": "cross-site"}, 403),
+            ({"Sec-Fetch-Site": "same-site"}, 403),
+            ({"Content-Type": "text/plain"}, 415),
+            ({"Content-Type": "application/x-www-form-urlencoded"}, 415),
+            ({"Content-Type": "multipart/form-data; boundary=x"}, 415),
+            ({"Content-Type": None}, 415),
+        ]
+        for method, path, body in self.ROUTES:
+            for headers, expected in origin_cases:
+                with self.subTest(method=method, path=path, headers=headers):
+                    st, out = self.req(method, path, body, headers=headers)
+                    self.assertEqual(st, expected, out)
+                    self.assertEqual(self.snapshot(), before)
+        self.assertFalse((self.tmp / "picked").exists())
+        st, _ = self.req("POST", "/api/pick", {}, headers={"Origin": f"http://127.0.0.1:{self.port}"})
+        self.assertEqual(st, 200)
+        self.assertTrue((self.tmp / "picked").exists())
+
+    def start_recorded(self):
+        runner = SERVER_RUNNER.replace(
+            'S.sample_screen_click = lambda *a, **k: {"ok": True, "cancelled": False, "r": 1, "g": 2, "b": 3}',
+            'S.sample_screen_click = lambda *a, **k: (open(' + repr(str(self.tmp / "picked")) + ', "w").write("yes") and {"ok": True})')
+        self.proc = subprocess.Popen(
+            [sys.executable, "-c", runner, str(ROOT / "prod/clr_sys"), "mock"],
+            env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.port = int(self.proc.stdout.readline())
+
+    def test_reads_reject_foreign_host(self):
+        self.start()
+        for path in ("/", "/app.js", "/api/health", "/api/favorites", "/api/state", "/api/view",
+                     "/api/pick/status", "/api/palettes"):
+            for method in ("GET", "HEAD"):
+                st, _ = self.req(method, path, headers={"Host": f"foreign.example:{self.port}"})
+                self.assertEqual(st, 403, (method, path))
+            for name in ("127.0.0.1", "localhost"):
+                st, _ = self.req("GET", path, headers={"Host": f"{name}:{self.port}"})
+                self.assertEqual(st, 200, (name, path))
+
+    def test_same_origin_and_clr_cli_still_work(self):
+        self.start()
+        for method, path, body in self.ROUTES:
+            origin = f"http://localhost:{self.port}"
+            st, out = self.req(method, path, body, headers={
+                "Host": f"localhost:{self.port}", "Origin": origin,
+                "Content-Type": "application/json; charset=utf-8", "Sec-Fetch-Site": "same-origin"})
+            self.assertEqual(st, 200, (method, path, out))
+        self.env["CLR_PORT"] = str(self.port)
+        r = self.cli("view", "filed", "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(json.loads(r.stdout)["moved"])
+        r = self.cli("file", "--color", "#334455", "--name", "From CLI")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_invalid_json_object_is_refused(self):
+        self.start()
+        before = self.snapshot()
+        for raw in (b"{bad", b"[]", b"null"):
+            st, _ = self.req("POST", "/api/favorites", headers={"Content-Type": "application/json"}, raw=raw)
+            self.assertEqual(st, 400)
+        self.assertEqual(self.snapshot(), before)
+
+
 if __name__ == "__main__":
     unittest.main()

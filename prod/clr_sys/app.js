@@ -402,7 +402,7 @@
       alpha: state.a,
       onInput: function (next) { applyNow(next); },
       saved: { load: function () { return fetch("/api/favorites", { cache: "no-store" }).then((r) => r.json()); } },
-      pickDesktop: function () { return fetch("/api/pick", { method: "POST" }).then((r) => r.json()); },
+      pickDesktop: function () { return fetch("/api/pick", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then((r) => r.json()); },
     });
     decoratePicker();
     applyNow(picker.get(), true);
@@ -514,7 +514,7 @@
       danger: true,
     }).then(async (ok) => {
       if (!ok) return;
-      const res = await fetch("/api/favorites/" + encodeURIComponent(id), { method: "DELETE" });
+      const res = await fetch("/api/favorites/" + encodeURIComponent(id), { method: "DELETE", headers: { "Content-Type": "application/json" }, body: "{}" });
       const doc = await res.json();
       if (!doc.ok) { toast(doc.error || "Couldn't drop that color.", "error"); return; }
       state.favorites = doc.colors;
@@ -669,7 +669,7 @@
     }
     if (note) note.textContent = "Click anywhere. Esc cancels.";
     try {
-      const res = await fetch("/api/pick", { method: "POST" });
+      const res = await fetch("/api/pick", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
       const p = await res.json();
       if (note) note.textContent = "";
       if (p && p.ok && p.r != null) {
