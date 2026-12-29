@@ -37,4 +37,14 @@ assert.ok(pos.left < 700, "flips to the left of the anchor");
 pos = cp.placePopover({ left: 20, right: 50, top: 500, bottom: 522, w: 30, h: 22 }, size, { w: 800, h: 600 }, 8);
 assert.ok(pos.top + 400 <= 600 - 8 + 1, "shifts up when the bottom overflows");
 
+// Out-of-range user input is rejected, while boundary values remain valid.
+for (const bad of ["rgba(300, 0, 0, 1)", "rgba(0, -1, 0, 1)", "rgb(0, 0, 256)",
+                   "rgba(0, 0, 0, 1.01)", "rgba(0, 0, 0, -0.1)", "rgba(0, 0, 0, 101%)",
+                   "rgba(0, 0, 0, 1.2.3)"]) {
+  assert.ok(!cp.parseColor(bad), bad);
+}
+assert.deepStrictEqual(cp.parseColor("rgba(0, 255, 0, 0)"), { r: 0, g: 255, b: 0, a: 0 });
+assert.deepStrictEqual(cp.parseColor("rgba(255, 255, 255, 100%)"), { r: 255, g: 255, b: 255, a: 1 });
+assert.deepStrictEqual(cp.hsvToRgb(360, 1, 1), cp.hsvToRgb(0, 1, 1));
+
 console.log("ok test_color.js");

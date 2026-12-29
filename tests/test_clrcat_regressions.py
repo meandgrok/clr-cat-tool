@@ -402,5 +402,95 @@ class RequestGuard(Scratch):
         self.assertEqual(self.snapshot(), before)
 
 
+class ColorRanges(Scratch):
+    BAD = [
+        "rgba(300, 0, 0, 1)", "rgba(0, -1, 0, 1)", "rgb(0, 0, 256)",
+        "rgba(0, 0, 0, 1.01)", "rgba(0, 0, 0, -0.1)", "rgba(0, 0, 0, 101%)",
+    ]
+
+    def test_out_of_range_text_and_numbers_are_refused(self):
+        self.start()
+        before = self.file.read_bytes()
+        for text in self.BAD:
+            with self.subTest(text=text):
+                st, out = self.req("POST", "/api/favorites", {"color": text})
+                self.assertEqual(st, 400, out)
+                self.assertIn("must be a number from", out["error"])
+                st, out = self.req("PUT", "/api/favorites/b0fba3d0", {"color": text})
+                self.assertEqual(st, 400, out)
+                for args in [("file", "--color", text), ("view", "color", text)]:
+                    r = self.cli(*args, "--json")
+                    self.assertNotEqual(r.returncode, 0, args)
+                    self.assertIn("must be a number from", json.loads(r.stdout)["error"])
+        for change in [{"r": 300}, {"g": -1}, {"b": 256}, {"a": 2}, {"a": -1},
+                       {"r": "bad"}, {"r": None}, {"r": True}]:
+            with self.subTest(change=change):
+                body = dict({"r": 1, "g": 2, "b": 3, "a": 1}, **change)
+                self.assertEqual(self.req("POST", "/api/favorites", body)[0], 400)
+                self.assertEqual(self.req("PUT", "/api/favorites/b0fba3d0", change)[0], 400)
+        for args in [("file", "--r", "300", "--g", "0", "--b", "0"),
+                     ("file", "--r", "0", "--g", "-1", "--b", "0"),
+                     ("file", "--color", "#000000", "--a", "1.5"),
+                     ("file", "--color", "#000000", "--a", "nan")]:
+            r = self.cli(*args)
+            self.assertNotEqual(r.returncode, 0, args)
+            self.assertIn("must be a number from", r.stderr)
+        self.assertEqual(self.file.read_bytes(), before)
+        self.assertFalse((self.data / "clr-view.json").exists())
+
+    def test_boundary_values_are_accepted(self):
+        self.start()
+        for text in ["rgba(0, 255, 0, 0)", "rgba(255, 255, 255, 1)", "rgba(10, 20, 30, 100%)"]:
+            r = self.cli("file", "--color", text, "--again", "--json")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            st, out = self.req("POST", "/api/favorites", {"color": text})
+            self.assertEqual(st, 200, out)
+
+
+class Migration(Scratch):
+    def setUp(self):
+        super().setUp()
+        self.copy = self.tmp / "rom"
+        (self.copy / "prod" / "clr_sys").mkdir(parents=True)
+        (self.copy / "prod" / "safe_box").mkdir()
+        shutil.copy2(ROOT / "clr.py", self.copy / "clr.py")
+        shutil.copy2(ROOT / "prod/clr_sys/server.py", self.copy / "prod/clr_sys/server.py")
+        self.legacy = self.copy / "prod/safe_box/favorites.json"
+        self.legacy_bytes = json.dumps(document(), indent=2).encode()
+        self.legacy.write_bytes(self.legacy_bytes)
+        self.env.pop("CLR_DATA")
+        self.env["ROSEWOOD_APP_DATA_DIR"] = str(self.tmp / "app-data")
+        self.env["COLORPICK_DIR"] = str(ROOT / "prod/clr_sys/vendor/colorpick")
+        self.app = self.tmp / "app-data" / "clrCAT"
+        self.dest = self.app / "favorites.json"
+
+    def colors(self):
+        r = self.cli("colors", "--json", root=self.copy)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)["colors"]
+
+    def test_deleted_app_data_does_not_restore_old_colors(self):
+        self.assertEqual(self.colors(), [COLOR])
+        self.assertEqual(self.dest.read_bytes(), self.legacy_bytes)
+        self.assertTrue((self.app / "favorites-migration.done").is_file())
+        self.dest.unlink()
+        self.assertEqual(self.colors(), [])
+        self.assertFalse(self.dest.exists())
+        self.start(root=self.copy, use_main=True)
+        self.assertEqual(self.req("GET", "/api/favorites")[1]["colors"], [])
+        self.stop()
+        self.assertEqual(self.colors(), [])
+        self.assertEqual(self.legacy.read_bytes(), self.legacy_bytes)
+
+    def test_existing_earlier_migration_is_recorded(self):
+        self.app.mkdir(parents=True)
+        self.dest.write_text(json.dumps(document([])), encoding="utf-8")
+        self.assertEqual(self.colors(), [])
+        self.assertTrue((self.app / "favorites-migration.done").is_file())
+        self.dest.unlink()
+        self.assertEqual(self.colors(), [])
+        self.assertEqual(self.legacy.read_bytes(), self.legacy_bytes)
+
+
 if __name__ == "__main__":
     unittest.main()

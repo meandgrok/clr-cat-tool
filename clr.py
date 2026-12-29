@@ -309,6 +309,8 @@ def main(argv=None):
         args.color = args.pack
     try:
         return args.fn(args)
+    except S.ColorInputError as exc:
+        return fail(args, f"{exc} Nothing was changed.")
     except S.FavsUnreadable as exc:
         return fail(args, S.unreadable(exc)["error"])
 

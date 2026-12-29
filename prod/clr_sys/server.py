@@ -141,9 +141,12 @@ def resolve_data_dir() -> Path:
         try:
             d.mkdir(parents=True, exist_ok=True)
             dest = d / "favorites.json"
+            marker = d / "favorites-migration.done"
             with _DataLock(folder=d):
-                if not dest.exists() and LEGACY_FAVS.is_file():
-                    _atomic_write(dest, LEGACY_FAVS.read_bytes())
+                if not os.path.lexists(marker):
+                    if not os.path.lexists(dest) and LEGACY_FAVS.is_file():
+                        _atomic_write(dest, LEGACY_FAVS.read_bytes())
+                    _atomic_write(marker, b"clrCAT has completed its one-time favorites copy.\n")
             return d
         except OSError:
             pass
@@ -287,20 +290,34 @@ def save_view(doc: dict[str, Any]) -> None:
         _atomic_write(VIEW, (json.dumps(doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
 
 
-def _clamp_byte(n: Any) -> int:
-    try:
-        v = int(round(float(n)))
-    except (TypeError, ValueError):
-        v = 0
-    return max(0, min(255, v))
+class ColorInputError(ValueError):
+    pass
 
 
-def _clamp_alpha(n: Any) -> float:
+def _channel(n: Any, name: str, high: int) -> float:
+    label = {"r": "Red", "g": "Green", "b": "Blue", "a": "Alpha"}[name]
+    message = f"{label} must be a number from 0 to {high}."
+    if isinstance(n, bool) or n is None:
+        raise ColorInputError(message)
     try:
         v = float(n)
-    except (TypeError, ValueError):
-        v = 1.0
-    return max(0.0, min(1.0, v))
+    except (TypeError, ValueError, OverflowError):
+        raise ColorInputError(message) from None
+    if not math.isfinite(v) or v < 0 or v > high:
+        suffix = f" Got {n}." if len(str(n)) <= 30 else ""
+        raise ColorInputError(message + suffix)
+    return v
+
+
+def color_errors(fn):
+    """Return a clear 400 when a request contains an invalid color."""
+    @functools.wraps(fn)
+    def wrapped(self, *args, **kwargs):
+        try:
+            return fn(self, *args, **kwargs)
+        except ColorInputError as exc:
+            self._json(400, {"ok": False, "error": str(exc)})
+    return wrapped
 
 
 def _hex_of(r: int, g: int, b: int, a: float) -> str:
@@ -326,10 +343,10 @@ def _tags(raw: Any) -> list[str]:
 
 
 def normalize_color(body: dict[str, Any], existing_id: str | None = None) -> dict[str, Any]:
-    r = _clamp_byte(body.get("r"))
-    g = _clamp_byte(body.get("g"))
-    b = _clamp_byte(body.get("b"))
-    a = _clamp_alpha(body.get("a", 1))
+    r = int(round(_channel(body.get("r"), "r", 255)))
+    g = int(round(_channel(body.get("g"), "g", 255)))
+    b = int(round(_channel(body.get("b"), "b", 255)))
+    a = _channel(body.get("a", 1), "a", 1)
     name = str(body.get("name") or "").strip()[:64]
     if not name:
         name = _hex_of(r, g, b, a)
@@ -598,12 +615,18 @@ def parse_color_text(raw: Any) -> dict[str, Any] | None:
         r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
         a = int(h[6:8], 16) / 255 if len(h) == 8 else 1.0
         return {"r": r, "g": g, "b": b, "a": a}
-    m = re.fullmatch(r"rgba?\(\s*(\d+)\s*[, ]\s*(\d+)\s*[, ]\s*(\d+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)", s, re.I)
+    num = r"([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))"
+    m = re.fullmatch(r"rgba?\(\s*" + num + r"\s*[, ]\s*" + num + r"\s*[, ]\s*" + num +
+                     r"(?:\s*[,/]\s*([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)%?))?\s*\)", s, re.I)
     if m:
         a = 1.0
         if m.group(4):
-            a = float(m.group(4)[:-1]) / 100 if m.group(4).endswith("%") else float(m.group(4))
-        return {"r": _clamp_byte(m.group(1)), "g": _clamp_byte(m.group(2)), "b": _clamp_byte(m.group(3)), "a": _clamp_alpha(a)}
+            alpha = m.group(4)
+            a = float(alpha[:-1]) / 100 if alpha.endswith("%") else float(alpha)
+        return {"r": int(round(_channel(m.group(1), "r", 255))),
+                "g": int(round(_channel(m.group(2), "g", 255))),
+                "b": int(round(_channel(m.group(3), "b", 255))),
+                "a": _channel(a, "a", 1)}
     return None
 
 
@@ -805,6 +828,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
         super().do_GET()
 
+    @color_errors
     def do_POST(self) -> None:
         path = urlparse(self.path).path
         if path == "/api/pick":
@@ -861,6 +885,7 @@ class Handler(SimpleHTTPRequestHandler):
             save_favs(doc)
         self._json(200, {"ok": True, "color": color, "colors": doc["colors"]})
 
+    @color_errors
     def do_PUT(self) -> None:
         path = urlparse(self.path).path
         prefix = "/api/favorites/"

@@ -136,5 +136,120 @@ class UnsavedForm(BrowserBase):
         p.wait_for_function("replies.filter(r=>r.t==='dirty').slice(-1)[0]?.dirty === false")
 
 
+class PickerLayout(BrowserBase):
+    def set_skin(self, skin):
+        self.page.evaluate("""skin => window.postMessage({desk:'cc.srf',t:'skin',id:skin}, '*')""", skin)
+        self.page.wait_for_function("t => document.documentElement.dataset.theme === t",
+                                    arg="light" if skin == "cc.dxl" else "dark")
+        self.page.wait_for_selector(".cp-hue input")
+
+    def test_spectrum_values_and_narrow_layout(self):
+        p = self.page
+        for skin in ("cc.dex", "cc.dxl"):
+            self.set_skin(skin)
+            for width in (1280, 1100, 640, 420):
+                with self.subTest(skin=skin, width=width):
+                    p.set_viewport_size({"width": width, "height": 900})
+                    rgba = p.locator('.cp-chip input[aria-label="RGBA"]')
+                    for value in ("rgba(199, 101, 36, 1)", "rgba(255, 255, 255, 0.55)",
+                                  "rgba(255, 255, 255, 0.555)"):
+                        rgba.fill(value)
+                        rgba.press("Tab")
+                        m = rgba.evaluate("""e => {
+                          const s=getComputedStyle(e), c=document.createElement('canvas').getContext('2d');
+                          c.font=s.font;
+                          return {text:c.measureText(e.value).width,
+                                  room:e.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight),
+                                  value:e.value};
+                        }""")
+                        self.assertTrue(m["value"].startswith("rgba("))
+                        self.assertLessEqual(m["text"], m["room"] + 0.5, m)
+                    hue = p.locator(".cp-hue input")
+                    # Put the thumb at the far right while checking colors across the track.
+                    hue.evaluate("e => e.value = 360")
+                    import io
+                    from PIL import Image
+                    im = Image.open(io.BytesIO(hue.screenshot())).convert("RGB")
+                    middle = im.height // 2
+                    red, green, blue = [im.getpixel((int(im.width * x), middle)) for x in (0.04, 0.34, 0.67)]
+                    self.assertTrue(red[0] > 180 and red[1] < 130 and red[2] < 100, red)
+                    self.assertTrue(green[1] > 180 and green[2] < 130, green)
+                    self.assertTrue(blue[2] > 180 and blue[0] < 150, blue)
+                    hue.focus()
+                    p.keyboard.press("Home")
+                    self.assertEqual(hue.input_value(), "0")
+                    self.assertEqual(hue.evaluate("e => getComputedStyle(e).outlineStyle"), "solid")
+
+                    if not p.locator("#save-form").count():
+                        p.click("#btn-file-toggle")
+                    for expanded in (False, True):
+                        shut = p.locator(".rw-body").evaluate("e => e.classList.contains('is-rail-shut')")
+                        if shut == expanded:
+                            p.click("#btn-rail")
+                        overflow = p.evaluate("""() => {
+                          const bad=[];
+                          for (const e of document.querySelectorAll(
+                            '.rw-canvas, .rw-canvas-head h1, .rw-head-actions button, #save-form, #save-form input, #save-form button, .cp, .cp input, .cp button, .side-card, .cp-sv')) {
+                            const r=e.getBoundingClientRect();
+                            if (!r.width || !r.height) continue;
+                            if (r.right > innerWidth + 1 || r.left < -1)
+                              bad.push((e.id || e.className || e.tagName) + ' ' + Math.round(r.left) + '..' + Math.round(r.right));
+                          }
+                          return bad;
+                        }""")
+                        self.assertEqual(overflow, [], (skin, width, expanded))
+                    p.click("#btn-file-toggle")
+
+    def test_context_menu_picks_from_desktop(self):
+        p = self.page
+        p.route("**/api/pick/status", lambda r: r.fulfill(
+            status=200, content_type="application/json",
+            body=json.dumps({"ok": True, "available": True, "reason": ""})))
+        p.add_init_script("delete window.EyeDropper; window.EyeDropper = undefined;")
+        p.reload()
+        p.wait_for_selector(".cp-sv")
+        for target in (".cp-sv", ".mini-swatch"):
+            p.locator(target).first.click(button="right")
+            item = p.locator('.rw-menu button', has_text="Pick from desktop")
+            self.assertEqual(item.count(), 1)
+            self.assertEqual(item.locator("svg").count(), 1)
+        with p.expect_request("**/api/pick") as request:
+            p.locator('.rw-menu button', has_text="Pick from desktop").click()
+        self.assertEqual(request.value.headers.get("content-type"), "application/json")
+        p.wait_for_function("""() => document.querySelector('.cp-chip input[aria-label="Hex"]').value === '#010203'""")
+
+    def test_invalid_color_input_shows_error(self):
+        p = self.page
+        rgba = p.locator('.cp-chip input[aria-label="RGBA"]')
+        hexa = p.locator('.cp-chip input[aria-label="Hex"]')
+        before = hexa.input_value()
+        for value in ("rgba(300, 0, 0, 1)", "rgba(0, -1, 0, 1)", "rgba(0, 0, 0, 2)"):
+            rgba.fill(value)
+            rgba.press("Tab")
+            self.assertIn("must be a number from", p.locator(".cp-note").inner_text())
+            self.assertEqual(rgba.get_attribute("aria-invalid"), "true")
+            self.assertEqual(hexa.input_value(), before)
+        self.assertEqual(self.doc(), document())
+        rgba.fill("rgba(0, 255, 0, 1)")
+        rgba.press("Tab")
+        self.assertEqual(hexa.input_value(), "#00FF00")
+        self.assertEqual(p.locator(".cp-note").inner_text(), "")
+
+    def test_hue_endpoints(self):
+        p = self.page
+        hexa = p.locator('.cp-chip input[aria-label="Hex"]')
+        hexa.fill("#FF0000")
+        hexa.press("Tab")
+        hue = p.locator(".cp-hue input")
+        results = []
+        for key in ("End", "Home"):
+            hue.focus()
+            p.keyboard.press(key)
+            results.append((hue.input_value(), hexa.input_value(),
+                            p.locator('.cp-chip input[aria-label="RGBA"]').input_value()))
+        self.assertEqual(results, [("360", "#FF0000", "rgba(255, 0, 0, 1)"),
+                                   ("0", "#FF0000", "rgba(255, 0, 0, 1)")])
+
+
 if __name__ == "__main__":
     unittest.main()

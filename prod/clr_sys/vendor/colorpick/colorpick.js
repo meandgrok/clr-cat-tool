@@ -72,12 +72,24 @@
     return "rgba(" + r + ", " + g + ", " + b + ", " + aa + ")";
   }
 
-  function parseRgbString(raw) {
-    var m = /^\s*rgba?\(\s*(\d+)\s*[, ]\s*(\d+)\s*[, ]\s*(\d+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)\s*$/i.exec(raw || "");
-    if (!m) return null;
+  function readRgbString(raw) {
+    var m = /^\s*rgba?\(\s*([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))\s*[, ]\s*([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))\s*[, ]\s*([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:\s*[,/]\s*([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)%?))?\s*\)\s*$/i.exec(raw || "");
+    if (!m) return { value: null, error: "" };
     var a = 1;
     if (m[4] != null) a = m[4].indexOf("%") >= 0 ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
-    return { r: clamp(+m[1], 0, 255), g: clamp(+m[2], 0, 255), b: clamp(+m[3], 0, 255), a: clamp(a, 0, 1) };
+    var values = [+m[1], +m[2], +m[3], a];
+    var names = ["Red", "Green", "Blue", "Alpha"];
+    for (var i = 0; i < 4; i++) {
+      var high = i === 3 ? 1 : 255;
+      if (!isFinite(values[i]) || values[i] < 0 || values[i] > high) {
+        return { value: null, error: names[i] + " must be a number from 0 to " + high + ". Got " + m[i + 1] + "." };
+      }
+    }
+    return { value: { r: values[0], g: values[1], b: values[2], a: values[3] }, error: "" };
+  }
+
+  function parseRgbString(raw) {
+    return readRgbString(raw).value;
   }
 
   function parseColor(raw) {
@@ -279,7 +291,24 @@
 
     function current() { return emit(state); }
 
+    var inputError = false;
+    function clearInputError() {
+      if (!inputError) return;
+      inputError = false;
+      note.textContent = "";
+      note.removeAttribute("role");
+      hexChip.inp.removeAttribute("aria-invalid");
+      rgbChip.inp.removeAttribute("aria-invalid");
+    }
+    function showInputError(input, error) {
+      inputError = true;
+      input.setAttribute("aria-invalid", "true");
+      note.setAttribute("role", "alert");
+      note.textContent = error + " The previous color is unchanged.";
+    }
+
     function paint(fromInput) {
+      clearInputError();
       var rgb = current();
       root.style.setProperty("--cp-h", String(state.h));
       root.style.setProperty("--cp-swatch", rgb.rgba);
@@ -314,17 +343,34 @@
     alpha.inp.addEventListener("input", function () {
       state.a = Number(alpha.inp.value) / 100; paint();
     });
-    hexChip.inp.addEventListener("change", function () {
-      var p = parseHex(hexChip.inp.value);
-      if (!p) { paint(); return; }
+    function acceptInput(input, p, error) {
+      if (!p) {
+        var previous = current();
+        hexChip.inp.removeAttribute("aria-invalid");
+        rgbChip.inp.removeAttribute("aria-invalid");
+        var other = input === hexChip.inp ? rgbChip.inp : hexChip.inp;
+        other.value = other === hexChip.inp ? previous.hex : previous.rgba;
+        showInputError(input, error || "That isn't a color. Use #RRGGBB, #RRGGBBAA, or rgba().");
+        return;
+      }
       var hsv = rgbToHsv(p.r, p.g, p.b); hsv.a = p.a;
       setState(hsv);
+    }
+    hexChip.inp.addEventListener("change", function () {
+      acceptInput(hexChip.inp, parseHex(hexChip.inp.value), "");
     });
     rgbChip.inp.addEventListener("change", function () {
-      var p = parseRgbString(rgbChip.inp.value) || parseHex(rgbChip.inp.value);
-      if (!p) { paint(); return; }
-      var hsv = rgbToHsv(p.r, p.g, p.b); hsv.a = p.a;
-      setState(hsv);
+      var result = readRgbString(rgbChip.inp.value);
+      var p = result.value || (result.error ? null : parseHex(rgbChip.inp.value));
+      acceptInput(rgbChip.inp, p, result.error);
+    });
+    [hexChip.inp, rgbChip.inp].forEach(function (input) {
+      input.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape" && input.getAttribute("aria-invalid") === "true") {
+          paint();
+          input.blur();
+        }
+      });
     });
     hexChip.btn.addEventListener("click", function () {
       copyText(hexChip.inp.value).then(flashCopied);
@@ -539,6 +585,7 @@
     rgbToHsv: rgbToHsv,
     parseHex: parseHex,
     parseColor: parseColor,
+    parseRgbString: parseRgbString,
     formatHex: formatHex,
     formatRgb: formatRgb,
     placePopover: placePopover,
