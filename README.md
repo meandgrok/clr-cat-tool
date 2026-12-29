@@ -1,6 +1,6 @@
 ![CLR CAT](header.png)
 
-# CLR CAT · cc.clr
+# clrCAT · cc.clr
 
 [![Companion ROM · ROM DECK](https://img.shields.io/badge/Companion%20ROM-ROM%20DECK-6d28d9?style=flat-square&labelColor=b45309)](https://github.com/meandgrok/rom-deck-surface) [![Surface System · ROM DECK](https://img.shields.io/badge/Surface%20System-ROM%20DECK-6d28d9?style=flat-square&labelColor=b45309)](https://github.com/meandgrok/rom-deck-surface)
 
@@ -14,6 +14,10 @@ Built-in palette packs (basics, grays, classic, retro, pastel, earth, studio,
 and the dark and light skin palettes) sit alongside your filed colors.
 
 Port: **43175** (loopback only, `127.0.0.1`).
+
+## Drive it with Grok!
+
+clrCAT can be driven by Grok. Read [DRIVE.md](DRIVE.md) first.
 
 ## Quick start
 
@@ -44,15 +48,16 @@ Set `CLR_PORT` to use a port other than 43175.
 
 ### Desktop eyedropper
 
-The desktop eyedropper (`POST /api/pick`) is **Windows only**. It hides the
-CLR Cat window, waits for your next left click, and reads that screen pixel
-(Escape cancels). On macOS and Linux the picker still works; only the desktop
-sample reports that it needs Windows.
+The desktop eyedropper (`POST /api/pick`) waits for your next left click and
+reads that screen pixel (Escape cancels). It works on Windows, and on Linux
+when an X11 display is available. Where it cannot run, clrCAT says so in the
+window instead of offering the button.
 
 ### Tests
 
 ```
 python prod/clr_sys/test_colorpick_serve.py
+python -m unittest discover -s tests
 python -m unittest discover -s prod/clr_sys/vendor/colorpick/tests
 node prod/clr_sys/vendor/colorpick/tests/test_color.js
 ```

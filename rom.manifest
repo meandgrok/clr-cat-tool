@@ -1,15 +1,32 @@
 {
-    "title":  "CLR CAT",
-    "sku":  "cc.clr",
-    "id":  "cc-clr",
-    "profile":  "companion",
-    "width":  380,
-    "height":  640,
-    "debug":  false,
-    "port":  43175,
-    "spawn":  [
-                  "python",
-                  "prod\\clr_sys\\server.py"
-              ],
-    "description":  "A pocket color box. Pick, copy and file colors."
+  "title": "clrCAT",
+  "sku": "cc.clr",
+  "id": "cc-clr",
+  "profile": "desk",
+  "width": 1100,
+  "height": 760,
+  "debug": false,
+  "port": 43175,
+  "spawn": [
+    "python",
+    "prod\\clr_sys\\server.py"
+  ],
+  "description": "A pocket color box. Pick, copy and file colors, and sample one off the desktop.",
+  "producer_id": "cc",
+  "producer": "CC",
+  "producer_chip": "cc",
+  "category": "Catalogs, Media & Skins",
+  "version": "0.1.0",
+  "drive": {
+    "standard": "1",
+    "manual": "DRIVE.md",
+    "mode": "operator"
+  },
+  "cli": {
+    "name": "clr",
+    "script": "clr.py",
+    "description": "clrCAT filed colors, palette packs, and view",
+    "usage": "clr status · clr colors · clr find <text> · clr file --color <hex> · clr view pack <pack>",
+    "reads": ["status", "colors", "find", "show", "palettes", "palette", "eyedropper", "here"]
+  }
 }

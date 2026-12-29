@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""CLR Cat · CO.DCC-002-CLR · floating color box."""
+"""clrCAT · cc.clr · color swatches, palettes and a desktop eyedropper."""
 
 from __future__ import annotations
 
 import json
 import mimetypes
+import shutil
+import threading
 import os
 import re
 import secrets
@@ -18,12 +20,42 @@ from urllib.parse import unquote, urlparse
 ROOT = Path(__file__).resolve().parent  # clr_sys
 PROD = ROOT.parent
 SAFE = PROD / "safe_box"
-FAVS = SAFE / "favorites.json"
+LEGACY_FAVS = SAFE / "favorites.json"
+
+
+def resolve_data_dir() -> Path:
+    """Where filed colors live.
+
+    1. CLR_DATA, if set (scratch tests, alternate libraries).
+    2. ROSEWOOD_APP_DATA_DIR/clrCAT when seated in Rosewood OS (Model 2). An existing
+       prod/safe_box/favorites.json is copied there once, never moved or deleted.
+    3. Otherwise prod/safe_box, exactly as before, so standalone saves stay put.
+    """
+    env = os.environ.get("CLR_DATA", "").strip()
+    if env:
+        return Path(env).expanduser()
+    app = os.environ.get("ROSEWOOD_APP_DATA_DIR", "").strip()
+    if app:
+        d = Path(app) / "clrCAT"
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+            dest = d / "favorites.json"
+            if not dest.exists() and LEGACY_FAVS.is_file():
+                shutil.copy2(LEGACY_FAVS, dest)
+            return d
+        except OSError:
+            pass
+    return SAFE
+
+
+DATA_DIR = resolve_data_dir()
+FAVS = DATA_DIR / "favorites.json"
+VIEW = DATA_DIR / "clr-view.json"
 HOST = os.environ.get("CLR_HOST", "127.0.0.1")
 PORT = int(os.environ.get("CLR_PORT", "43175"))
 SKU = "CO.DCC-002-CLR"
 SCHEMA = "dcc-clr-favorites.v1"
-WINDOW_TITLE = "CLR Cat"
+WINDOW_TITLE = "clrCAT"
 _MYPI_PART = re.compile(r"[A-Za-z0-9 ._!-]+")
 VENDOR_COLORPICK = ROOT / "vendor" / "colorpick"
 
@@ -54,31 +86,58 @@ def empty_doc() -> dict[str, Any]:
     return {"schema": SCHEMA, "sku": SKU, "colors": []}
 
 
+class FavsUnreadable(Exception):
+    pass
+
+
 def load_favs() -> dict[str, Any]:
+    """Read filed colors. A damaged file raises instead of reading as empty, so the
+    next save can never silently replace colors that are still on disk."""
     if not FAVS.is_file():
         return empty_doc()
     try:
-        doc = json.loads(FAVS.read_text(encoding="utf-8"))
-    except Exception:
-        return empty_doc()
+        doc = json.loads(FAVS.read_text(encoding="utf-8-sig"))
+    except Exception as exc:
+        raise FavsUnreadable(str(exc)) from exc
     if not isinstance(doc, dict):
-        return empty_doc()
+        raise FavsUnreadable("favorites file is not an object")
     colors = doc.get("colors")
     if not isinstance(colors, list):
         colors = []
     return {"schema": SCHEMA, "sku": SKU, "colors": colors}
 
 
+_fav_lock = threading.RLock()
+
+
 def save_favs(doc: dict[str, Any]) -> None:
-    SAFE.mkdir(parents=True, exist_ok=True)
+    """Write the same schema, sku and color fields as before, atomically."""
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
     out = {
         "schema": SCHEMA,
         "sku": SKU,
         "colors": doc.get("colors") or [],
     }
-    FAVS.write_text(
+    tmp = FAVS.with_name(FAVS.name + ".tmp")
+    tmp.write_text(
         json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
+    os.replace(tmp, FAVS)
+
+
+def load_view() -> dict[str, Any]:
+    try:
+        doc = json.loads(VIEW.read_text(encoding="utf-8"))
+        return doc if isinstance(doc, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_view(doc: dict[str, Any]) -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = VIEW.with_name(VIEW.name + ".tmp")
+    tmp.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp, VIEW)
 
 
 def _clamp_byte(n: Any) -> int:
@@ -165,10 +224,138 @@ def _find_window(title_prefix: str) -> int:
     return found[0] if found else 0
 
 
+# ---------------------------------------------------------------- Linux eyedropper (X11)
+class _X11:
+    """Minimal libX11 binding: pointer position, buttons, Escape, and one screen pixel."""
+
+    def __init__(self) -> None:
+        import ctypes
+        self.ct = ctypes
+        self.x = ctypes.cdll.LoadLibrary("libX11.so.6")
+        x = self.x
+        x.XOpenDisplay.restype = ctypes.c_void_p
+        x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        self.d = x.XOpenDisplay(None)
+        if not self.d:
+            raise OSError("no X display")
+        x.XDefaultRootWindow.restype = ctypes.c_ulong
+        x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+        self.root = x.XDefaultRootWindow(self.d)
+        x.XQueryPointer.argtypes = [ctypes.c_void_p, ctypes.c_ulong] + [ctypes.POINTER(ctypes.c_ulong)] * 2 + \
+            [ctypes.POINTER(ctypes.c_int)] * 4 + [ctypes.POINTER(ctypes.c_uint)]
+        x.XGetImage.restype = ctypes.c_void_p
+        x.XGetImage.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
+                                ctypes.c_uint, ctypes.c_uint, ctypes.c_ulong, ctypes.c_int]
+        x.XGetPixel.restype = ctypes.c_ulong
+        x.XGetPixel.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+        x.XDestroyImage.argtypes = [ctypes.c_void_p]
+        x.XKeysymToKeycode.restype = ctypes.c_ubyte
+        x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        x.XQueryKeymap.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        x.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        self.esc = x.XKeysymToKeycode(self.d, 0xFF1B)
+
+    def pointer(self) -> tuple[int, int, int]:
+        ct = self.ct
+        rr, cr = ct.c_ulong(), ct.c_ulong()
+        rx, ry, wx, wy, mask = ct.c_int(), ct.c_int(), ct.c_int(), ct.c_int(), ct.c_uint()
+        self.x.XQueryPointer(self.d, self.root, ct.byref(rr), ct.byref(cr), ct.byref(rx), ct.byref(ry),
+                             ct.byref(wx), ct.byref(wy), ct.byref(mask))
+        return rx.value, ry.value, mask.value
+
+    def escape_down(self) -> bool:
+        if not self.esc:
+            return False
+        keys = self.ct.create_string_buffer(32)
+        self.x.XQueryKeymap(self.d, keys)
+        return bool(keys.raw[self.esc // 8] & (1 << (self.esc % 8)))
+
+    def pixel(self, px: int, py: int) -> tuple[int, int, int] | None:
+        img = self.x.XGetImage(self.d, self.root, px, py, 1, 1, self.ct.c_ulong(-1).value, 2)
+        if not img:
+            return None
+        try:
+            v = int(self.x.XGetPixel(img, 0, 0))
+        finally:
+            self.x.XDestroyImage(img)
+        return (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF
+
+    def close(self) -> None:
+        try:
+            self.x.XCloseDisplay(self.d)
+        except Exception:
+            pass
+
+
+def _linux_x11() -> tuple[bool, str]:
+    if not os.environ.get("DISPLAY"):
+        if os.environ.get("WAYLAND_DISPLAY"):
+            return False, "The desktop eyedropper isn't available in this Wayland session."
+        return False, "The desktop eyedropper isn't available: no desktop display was found."
+    try:
+        d = _X11()
+    except Exception:
+        return False, "The desktop eyedropper isn't available: the desktop display couldn't be read."
+    try:
+        x, y, _ = d.pointer()
+        ok = d.pixel(max(0, x), max(0, y)) is not None
+    except Exception:
+        ok = False
+    finally:
+        d.close()
+    if not ok:
+        return False, "The desktop eyedropper isn't available: this display doesn't allow reading screen pixels."
+    return True, ""
+
+
+def eyedropper_status() -> dict[str, Any]:
+    """Whether the server-side desktop eyedropper can run here, and why not."""
+    if sys.platform == "win32":
+        return {"available": True, "platform": "windows", "method": "win32", "reason": ""}
+    if sys.platform.startswith("linux"):
+        ok, why = _linux_x11()
+        return {"available": ok, "platform": "linux", "method": "x11" if ok else "", "reason": why}
+    return {"available": False, "platform": sys.platform, "method": "",
+            "reason": "The desktop eyedropper isn't available on this system yet."}
+
+
+def _sample_linux(timeout: float) -> dict[str, Any]:
+    ok, why = _linux_x11()
+    if not ok:
+        return {"ok": False, "unavailable": True, "error": why}
+    d = _X11()
+    try:
+        deadline = time.time() + timeout
+        while (d.pointer()[2] & 0x100) and time.time() < deadline:
+            time.sleep(0.02)
+        clicked = False
+        while time.time() < deadline:
+            if d.escape_down():
+                return {"ok": False, "cancelled": True}
+            if d.pointer()[2] & 0x100:
+                clicked = True
+                break
+            time.sleep(0.016)
+        if not clicked:
+            return {"ok": False, "cancelled": True, "error": "timed out"}
+        x, y, _ = d.pointer()
+        rgb = d.pixel(x, y)
+        if rgb is None:
+            return {"ok": False, "error": "no pixel"}
+        r, g, b = rgb
+        return {"ok": True, "r": r, "g": g, "b": b, "a": 1,
+                "hex": f"#{r:02X}{g:02X}{b:02X}", "x": int(x), "y": int(y)}
+    finally:
+        d.close()
+
+
 def sample_screen_click(timeout: float = 20.0) -> dict[str, Any]:
-    """Hide CLR Cat, wait for the next left click, read that screen pixel."""
+    """Wait for the next left click, read that screen pixel. Windows and Linux (X11)."""
+    if sys.platform.startswith("linux"):
+        return _sample_linux(timeout)
     if sys.platform != "win32":
-        return {"ok": False, "error": "desktop pick needs Windows"}
+        st = eyedropper_status()
+        return {"ok": False, "unavailable": True, "error": st["reason"]}
     import ctypes
     from ctypes import wintypes
 
@@ -232,6 +419,49 @@ def sample_screen_click(timeout: float = 20.0) -> dict[str, Any]:
             user32.SetForegroundWindow(hwnd)
 
 
+def palette_packs() -> list[dict[str, Any]]:
+    """Built-in palette packs, read from the same folder the picker loads."""
+    base = COLORPICK_DIR / "palettes"
+    out: list[dict[str, Any]] = []
+    try:
+        idx = json.loads((base / "index.json").read_text(encoding="utf-8"))
+    except Exception:
+        return out
+    for p in idx.get("palettes") or []:
+        f = str(p.get("file") or "")
+        if not f or "/" in f or "\\" in f or f.startswith("."):
+            continue
+        try:
+            doc = json.loads((base / f).read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if doc.get("schema") != "dcc-colorpick-palette.v1":
+            continue
+        out.append(doc)
+    return out
+
+
+def parse_color_text(raw: Any) -> dict[str, Any] | None:
+    s = str(raw or "").strip()
+    m = re.fullmatch(r"#?([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})", s)
+    if m:
+        h = m.group(1)
+        if len(h) in (3, 4):
+            h = "".join(ch * 2 for ch in h)
+        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+        a = int(h[6:8], 16) / 255 if len(h) == 8 else 1.0
+        return {"r": r, "g": g, "b": b, "a": a}
+    m = re.fullmatch(r"rgba?\(\s*(\d+)\s*[, ]\s*(\d+)\s*[, ]\s*(\d+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)", s, re.I)
+    if m:
+        a = 1.0
+        if m.group(4):
+            a = float(m.group(4)[:-1]) / 100 if m.group(4).endswith("%") else float(m.group(4))
+        return {"r": _clamp_byte(m.group(1)), "g": _clamp_byte(m.group(2)), "b": _clamp_byte(m.group(3)), "a": _clamp_alpha(a)}
+    return None
+
+
+UNREADABLE = {"ok": False, "error": "The filed colors file can't be read, so nothing was changed. Fix or restore favorites.json first."}
+
 
 def safe_colorpick_file(url_path: str, root: Path | None = None) -> Path | None:
     """Resolve /mypi/libs/colorpick/<rel> inside the lib folder. None if unsafe or missing."""
@@ -288,7 +518,35 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(200, {"ok": True, "sku": SKU, "service": "clr-cat"})
             return
         if path == "/api/favorites":
-            self._json(200, load_favs())
+            try:
+                self._json(200, load_favs())
+            except FavsUnreadable:
+                self._json(500, UNREADABLE)
+            return
+        if path == "/api/pick/status":
+            st = eyedropper_status()
+            st["ok"] = True
+            st["browser_eyedropper"] = "Chromium browsers may also offer their own eyedropper."
+            self._json(200, st)
+            return
+        if path == "/api/palettes":
+            self._json(200, {"ok": True, "palettes": palette_packs()})
+            return
+        if path == "/api/view":
+            self._json(200, {"ok": True, "view": load_view()})
+            return
+        if path == "/api/state":
+            try:
+                n = len(load_favs()["colors"])
+                bad = False
+            except FavsUnreadable:
+                n, bad = 0, True
+            try:
+                mt = FAVS.stat().st_mtime_ns if FAVS.is_file() else 0
+            except OSError:
+                mt = 0
+            self._json(200, {"ok": True, "count": n, "mtime": mt, "unreadable": bad,
+                             "view": load_view(), "data": "clrCAT"})
             return
         hit = safe_colorpick_file(path)
         if hit is not None:
@@ -321,6 +579,23 @@ class Handler(SimpleHTTPRequestHandler):
             finally:
                 _pick_lock.release()
             return
+        if path == "/api/view":
+            try:
+                body = self._read_json()
+            except Exception:
+                self._json(400, {"ok": False, "error": "bad json"})
+                return
+            cur = load_view()
+            seq = int(cur.get("seq") or 0) + 1
+            view = {"seq": seq, "place": str(body.get("place") or "picker"),
+                    "pack": str(body.get("pack") or ""), "color": body.get("color"),
+                    "by": str(body.get("by") or "")[:40], "at": time.time()}
+            if view["place"] not in ("picker", "filed", "pack"):
+                self._json(400, {"ok": False, "error": "place must be picker, filed or pack"})
+                return
+            save_view(view)
+            self._json(200, {"ok": True, "view": view})
+            return
         if path != "/api/favorites":
             self.send_error(404)
             return
@@ -329,10 +604,21 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception:
             self._json(400, {"ok": False, "error": "bad json"})
             return
+        if isinstance(body.get("color"), str):
+            parsed = parse_color_text(body.get("color"))
+            if not parsed:
+                self._json(400, {"ok": False, "error": "That isn't a color. Use #RRGGBB, #RRGGBBAA, or rgba()."})
+                return
+            body = dict(body, **parsed)
         color = normalize_color(body)
-        doc = load_favs()
-        doc["colors"].insert(0, color)
-        save_favs(doc)
+        with _fav_lock:
+            try:
+                doc = load_favs()
+            except FavsUnreadable:
+                self._json(500, UNREADABLE)
+                return
+            doc["colors"].insert(0, color)
+            save_favs(doc)
         self._json(200, {"ok": True, "color": color, "colors": doc["colors"]})
 
     def do_PUT(self) -> None:
@@ -347,13 +633,28 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception:
             self._json(400, {"ok": False, "error": "bad json"})
             return
-        doc = load_favs()
-        for i, c in enumerate(doc["colors"]):
-            if c.get("id") == fid:
-                doc["colors"][i] = normalize_color(body, existing_id=fid)
-                save_favs(doc)
-                self._json(200, {"ok": True, "color": doc["colors"][i], "colors": doc["colors"]})
+        with _fav_lock:
+            try:
+                doc = load_favs()
+            except FavsUnreadable:
+                self._json(500, UNREADABLE)
                 return
+            for i, c in enumerate(doc["colors"]):
+                if c.get("id") == fid:
+                    merged = dict(c)
+                    for k in ("name", "tags", "r", "g", "b", "a"):
+                        if k in body:
+                            merged[k] = body[k]
+                    if isinstance(body.get("color"), str):
+                        parsed = parse_color_text(body["color"])
+                        if not parsed:
+                            self._json(400, {"ok": False, "error": "That isn't a color."})
+                            return
+                        merged.update(parsed)
+                    doc["colors"][i] = normalize_color(merged, existing_id=fid)
+                    save_favs(doc)
+                    self._json(200, {"ok": True, "color": doc["colors"][i], "colors": doc["colors"]})
+                    return
         self._json(404, {"ok": False, "error": "missing"})
 
     def do_DELETE(self) -> None:
@@ -363,7 +664,11 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(404)
             return
         fid = unquote(path[len(prefix) :]).strip("/")
-        doc = load_favs()
+        try:
+            doc = load_favs()
+        except FavsUnreadable:
+            self._json(500, UNREADABLE)
+            return
         nxt = [c for c in doc["colors"] if c.get("id") != fid]
         if len(nxt) == len(doc["colors"]):
             self._json(404, {"ok": False, "error": "missing"})
@@ -378,7 +683,7 @@ def main() -> None:
     if not FAVS.is_file():
         save_favs(empty_doc())
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
-    print(f"CLR Cat · {SKU} · http://{HOST}:{PORT}/")
+    print(f"clrCAT · {SKU} · http://{HOST}:{PORT}/")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

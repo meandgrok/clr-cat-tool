@@ -1,57 +1,42 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="DEX_DARK">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>CLR Cat</title>
+  <title>clrCAT</title>
   <script src="http://127.0.0.1:43170/skins/dsc-load.js" data-rom="cc.clr" data-pick></script>
   <link rel="stylesheet" href="/mypi/libs/colorpick/colorpick.css" />
-  <link rel="stylesheet" href="app.css?v=20261119-roles" />
+  <link rel="stylesheet" href="app.css?v=20261228-rosewood" />
+  <link rel="icon" href="assets/icons/dark/clrCAT_64.png" />
 </head>
 <body>
-  <header class="dex-shell" data-deck-chrome data-deck-drag data-deck-drag-root data-deck-controls="min,max,close">
-    <span class="dex-shell-spine" aria-hidden="true"></span>
-    <span class="deck-chip dex-shell-chip" data-deck-menu title="CLR · Deck menu (Alt+M)">CLR</span>
-    <span class="deck-title dex-shell-mark" data-shell-stamp="FILED">CLR CAT</span>
-    <span class="deck-spacer"></span>
-    <span class="dex-shell-tape" aria-hidden="true"></span>
-    <div data-deck-window-controls></div>
-  </header>
-  <header class="mast">
-    <div>
-      <p class="house">CO.DCC · Dewey Catalog Co.</p>
-      <h1>CLR Cat</h1>
-    </div>
-    <p class="sku">002-CLR</p>
-  </header>
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <symbol id="rw-ic-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.2 4.3a2.05 2.05 0 0 1 2.9 2.9L8.4 17.9l-3.9 1 1-3.9Z"/><path d="m14.3 6.2 3.5 3.5"/></symbol>
+    <symbol id="rw-ic-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.75 12.5 4.75 4.75L19.25 7"/></symbol>
+    <symbol id="rw-ic-rename" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.75" y="6" width="18.5" height="12" rx="2.5"/><path d="M12 8.5v7"/><path d="M10.4 8.5h3.2M10.4 15.5h3.2"/><path d="M5.75 12h3M15.25 12h3"/></symbol>
+    <symbol id="rw-ic-copy-path" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="3.5" width="12" height="12" rx="2"/><path d="M15.5 18.5a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2"/><path d="m12.6 11.4 3.8-3.8"/></symbol>
+    <symbol id="rw-ic-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="rw-ic-pop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4.5H6.5A2 2 0 0 0 4.5 6.5v11A2 2 0 0 0 6.5 19.5h11a2 2 0 0 0 2-2v-6"/><path d="M10.5 13.5 19.5 4.5"/><path d="M14.75 4.5h4.75v4.75"/></symbol>
+    <symbol id="rw-ic-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="rw-ic-rail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/></symbol>
+    <symbol id="rw-ic-dropper" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 4.5 5 5"/><path d="M17.8 3.2a1.8 1.8 0 0 1 2.9 2.1l-2 2.4-2.9-2.9Z"/><path d="m15.6 6.6-9.4 9.4-1.4 4.2 4.2-1.4 9.4-9.4"/></symbol>
+    <symbol id="rw-ic-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="rw-ic-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15"/><path d="M9.5 7V4.8a1.3 1.3 0 0 1 1.3-1.3h2.4a1.3 1.3 0 0 1 1.3 1.3V7"/><path d="M6.5 7l1 12.2a1.8 1.8 0 0 0 1.8 1.6h5.4a1.8 1.8 0 0 0 1.8-1.6l1-12.2"/></symbol>
+    <symbol id="rw-ic-split" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="7.5" height="14" rx="1.5"/><rect x="13" y="5" width="7.5" height="14" rx="1.5"/></symbol>
+    <symbol id="rw-ic-join" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="5" width="15" height="14" rx="1.5"/><path d="M12 5v14"/></symbol>
+    <symbol id="rw-ic-picker" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="rw-ic-filed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7.5A2 2 0 0 1 6.5 5.5h3l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2Z"/></symbol>
+    <symbol id="rw-ic-swatch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="4.5" width="6" height="6" rx="1.2"/><rect x="13.5" y="4.5" width="6" height="6" rx="1.2"/><rect x="4.5" y="13.5" width="6" height="6" rx="1.2"/><rect x="13.5" y="13.5" width="6" height="6" rx="1.2"/></symbol>
+    <symbol id="rw-ic-keys" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6.5" width="18" height="11" rx="2"/><path d="M7 10h.01M10.5 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></symbol>
+  </svg>
 
-  <nav class="tabs" id="tabs" aria-label="Screens">
-    <button type="button" class="tab" data-tab="picker">Picker</button>
-    <button type="button" class="tab" data-tab="palette">Palette</button>
-    <button type="button" class="win-btn" id="split" title="Pop picker and palette into two windows">Split</button>
-    <button type="button" class="win-btn" id="join" title="Put them back in one window" hidden>Join</button>
-  </nav>
-
-  <div class="pane" id="pane-picker">
-    <div id="picker-host"></div>
-    <p class="pick-note" id="pick-note"></p>
-  </div>
-
-  <div class="pane" id="pane-palette">
-  <section class="favs">
-    <h2>Filed colors</h2>
-    <form id="save-form">
-      <input id="fav-name" type="text" placeholder="Name" maxlength="64" autocomplete="off" />
-      <input id="fav-tags" type="text" placeholder="Tags, comma separated" maxlength="120" autocomplete="off" />
-      <span class="chip now-chip" title="Color being filed"></span>
-      <button type="submit">File</button>
-    </form>
-    <input id="filter" type="search" placeholder="Filter by name or tag" autocomplete="off" />
-    <ul id="fav-list"></ul>
-  </section>
-  </div>
+  <div class="rw-app" id="app"></div>
+  <div id="rw-tip" class="rw-tip" role="tooltip" hidden></div>
+  <div id="rw-toast-host" class="rw-toast-host" aria-live="polite"></div>
+  <div id="rw-menu-layer"></div>
+  <div id="rw-modal-layer"></div>
 
   <script src="/mypi/libs/colorpick/colorpick.js"></script>
-  <script src="app.js?v=20261119-roles"></script>
+  <script src="app.js?v=20261228-rosewood"></script>
 </body>
 </html>

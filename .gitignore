@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 .pytest_cache/
 desk-server.log
+prod/safe_box/clr-view.json
+prod/safe_box/*.tmp
