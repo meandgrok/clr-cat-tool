@@ -13,6 +13,12 @@ rgba values copy on click, and colors can be filed with a name and tags.
 Built-in palette packs (basics, grays, classic, retro, pastel, earth, studio,
 and the dark and light skin palettes) sit alongside your filed colors.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/clrcat-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/clrcat-light.png">
+  <img alt="clrCAT color picker showing a red gradient, hue and transparency sliders, hex and RGBA values, and three saved colors." src="docs/screenshots/clrcat-light.png" width="100%">
+</picture>
+
 Port: **43175** (loopback only, `127.0.0.1`).
 
 ## Drive it with Grok!
