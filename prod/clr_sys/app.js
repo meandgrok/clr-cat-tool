@@ -25,6 +25,7 @@
   };
 
   let picker = null;
+  let allowClose = false;
   let quietSend = false;
   const chan = "BroadcastChannel" in window ? new BroadcastChannel("cc.clr") : null;
   const WIN = Math.random().toString(36).slice(2);
@@ -155,6 +156,25 @@
   }
 
   function render() {
+    const previous = document.getElementById("save-form");
+    const draft = previous ? {
+      edit: previous.dataset.edit || "",
+      name: document.getElementById("fav-name").value,
+      tags: document.getElementById("fav-tags").value,
+    } : null;
+    renderNow();
+    const next = document.getElementById("save-form");
+    if (next) {
+      next.dataset.edit = state.editId || "";
+      if (draft && draft.edit === next.dataset.edit) {
+        document.getElementById("fav-name").value = draft.name;
+        document.getElementById("fav-tags").value = draft.tags;
+      }
+    }
+    reportDirty();
+  }
+
+  function renderNow() {
     const place = shownPlace();
     const split = state.view !== "tabs";
     const q = state.query.trim().toLowerCase();
@@ -489,6 +509,7 @@
     state.fileOpen = false;
     state.editId = "";
     render();
+    reportDirty();
     send({ t: "favs" });
     toast(doc.color ? "Filed " + doc.color.name : "Saved", "success");
   }
@@ -710,9 +731,23 @@
     render();
   }
   function closeSelf() {
-    const a = api();
-    if (a && a.close) a.close();
-    else window.close();
+    const close = () => {
+      allowClose = true;
+      const a = api();
+      if (a && a.close) a.close();
+      else window.close();
+      allowClose = false;
+    };
+    if (dirtyState().dirty) {
+      modal({
+        title: "Close without filing this color?",
+        message: "The File color form has unsaved changes.",
+        ok: "Close",
+        danger: true,
+      }).then((ok) => { if (ok) close(); });
+      return;
+    }
+    close();
   }
   function joinWindows() {
     if (state.view === "picker") {
@@ -891,7 +926,20 @@
       }
     }
   });
-  ["input", "change", "click", "keyup"].forEach((type) => document.addEventListener(type, () => reportDirty()));
+  ["input", "change", "click", "keyup", "paste", "cut"].forEach((type) => document.addEventListener(type, () => {
+    reportDirty();
+    if (type === "paste" || type === "cut") setTimeout(reportDirty, 0);
+  }));
+
+  // Browsers only allow a reload or close to be stopped with beforeunload.
+  window.addEventListener("beforeunload", (ev) => {
+    if (allowClose) return;
+    if (dirtyState().dirty) {
+      reportDirty();
+      ev.preventDefault();
+      ev.returnValue = "";
+    }
+  });
 
   async function poll() {
     try {
