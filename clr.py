@@ -187,6 +187,7 @@ def cmd_here(args):
     return 0
 
 
+@S.favs_transaction
 def cmd_file(args):
     p = color_from(args)
     if not p:
@@ -205,6 +206,7 @@ def cmd_file(args):
     return 0
 
 
+@S.favs_transaction
 def cmd_rename(args):
     doc = load(args)
     c = one(args, doc["colors"], args.target)
@@ -219,6 +221,7 @@ def cmd_rename(args):
     return 0
 
 
+@S.favs_transaction
 def cmd_drop(args):
     if not args.owner_asked:
         return fail(args, "Dropping a filed color needs the owner's own request. Add --owner-asked only when she asked for this exact drop.", 5)
@@ -255,9 +258,10 @@ def cmd_view(args):
         out(args, {"ok": True, "moved": False, "view": body}, "Not moved (--no-focus).")
         return 0
     if not server_up():
-        cur = S.load_view()
-        body["seq"] = int(cur.get("seq") or 0) + 1
-        S.save_view(body)
+        with S._view_lock:
+            cur = S.load_view()
+            body["seq"] = int(cur.get("seq") or 0) + 1
+            S.save_view(body)
         out(args, {"ok": True, "moved": False, "view": body}, "Saved the view; the clrCAT window isn't running, so it will open there next time." if False else "Saved the view. The clrCAT window isn't running.")
         return 0
     res = post_view(body)

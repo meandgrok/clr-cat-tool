@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import errno
+import functools
 import json
 import mimetypes
 import shutil
@@ -11,6 +13,7 @@ import os
 import re
 import secrets
 import sys
+import tempfile
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -21,6 +24,103 @@ ROOT = Path(__file__).resolve().parent  # clr_sys
 PROD = ROOT.parent
 SAFE = PROD / "safe_box"
 LEGACY_FAVS = SAFE / "favorites.json"
+
+
+class _DataLock:
+    """Reentrant lock shared by every thread and process using the same folder.
+    The lock lives in its own file because favorites.json is replaced on each save."""
+
+    def __init__(self, name: str = "favorites.json.lock", folder: Path | None = None):
+        self.name = name
+        self.folder = folder
+        self.thread = threading.RLock()
+        self.local = threading.local()
+
+    def __enter__(self):
+        self.thread.acquire()
+        try:
+            depth = getattr(self.local, "depth", 0)
+            if depth == 0:
+                p = (self.folder if self.folder is not None else FAVS.parent) / self.name
+                p.parent.mkdir(parents=True, exist_ok=True)
+                fd = os.open(str(p), os.O_RDWR | os.O_CREAT, 0o600)
+                try:
+                    if sys.platform == "win32":
+                        import msvcrt
+                        while True:
+                            try:
+                                os.lseek(fd, 0, os.SEEK_SET)
+                                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                                break
+                            except OSError as exc:
+                                if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                                    raise
+                                time.sleep(0.01)
+                    else:
+                        import fcntl
+                        fcntl.flock(fd, fcntl.LOCK_EX)
+                except BaseException:
+                    os.close(fd)
+                    raise
+                self.local.fd = fd
+            self.local.depth = depth + 1
+            return self
+        except BaseException:
+            self.thread.release()
+            raise
+
+    def __exit__(self, *exc):
+        try:
+            self.local.depth -= 1
+            if self.local.depth == 0:
+                fd = self.local.fd
+                try:
+                    if sys.platform == "win32":
+                        import msvcrt
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                    else:
+                        import fcntl
+                        fcntl.flock(fd, fcntl.LOCK_UN)
+                finally:
+                    os.close(fd)
+        finally:
+            self.thread.release()
+        return False
+
+
+_fav_lock = _DataLock()
+_view_lock = _DataLock("clr-view.json.lock")
+
+
+def _atomic_write(path: Path, raw: bytes) -> None:
+    """Write beside the target, then replace it in one step."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(raw)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            mode = os.stat(path).st_mode & 0o777
+            os.chmod(name, mode)
+        except FileNotFoundError:
+            pass
+        for attempt in range(50):
+            try:
+                os.replace(name, path)
+                break
+            except PermissionError:
+                # Windows refuses to replace a file another program has open briefly.
+                if sys.platform != "win32" or attempt == 49:
+                    raise
+                time.sleep(0.02)
+    finally:
+        try:
+            os.unlink(name)
+        except FileNotFoundError:
+            pass
 
 
 def resolve_data_dir() -> Path:
@@ -40,8 +140,9 @@ def resolve_data_dir() -> Path:
         try:
             d.mkdir(parents=True, exist_ok=True)
             dest = d / "favorites.json"
-            if not dest.exists() and LEGACY_FAVS.is_file():
-                shutil.copy2(LEGACY_FAVS, dest)
+            with _DataLock(folder=d):
+                if not dest.exists() and LEGACY_FAVS.is_file():
+                    _atomic_write(dest, LEGACY_FAVS.read_bytes())
             return d
         except OSError:
             pass
@@ -90,6 +191,16 @@ class FavsUnreadable(Exception):
     pass
 
 
+def favs_transaction(fn):
+    """Hold the favorites lock for the whole function."""
+    @functools.wraps(fn)
+    def wrapped(*args, **kwargs):
+        with _fav_lock:
+            return fn(*args, **kwargs)
+    return wrapped
+
+
+@favs_transaction
 def load_favs() -> dict[str, Any]:
     """Read filed colors. A damaged file raises instead of reading as empty, so the
     next save can never silently replace colors that are still on disk."""
@@ -107,9 +218,7 @@ def load_favs() -> dict[str, Any]:
     return {"schema": SCHEMA, "sku": SKU, "colors": colors}
 
 
-_fav_lock = threading.RLock()
-
-
+@favs_transaction
 def save_favs(doc: dict[str, Any]) -> None:
     """Write the same schema, sku and color fields as before, atomically."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -118,11 +227,7 @@ def save_favs(doc: dict[str, Any]) -> None:
         "sku": SKU,
         "colors": doc.get("colors") or [],
     }
-    tmp = FAVS.with_name(FAVS.name + ".tmp")
-    tmp.write_text(
-        json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
-    os.replace(tmp, FAVS)
+    _atomic_write(FAVS, (json.dumps(out, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
 
 
 def load_view() -> dict[str, Any]:
@@ -134,10 +239,8 @@ def load_view() -> dict[str, Any]:
 
 
 def save_view(doc: dict[str, Any]) -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = VIEW.with_name(VIEW.name + ".tmp")
-    tmp.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, VIEW)
+    with _view_lock:
+        _atomic_write(VIEW, (json.dumps(doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
 
 
 def _clamp_byte(n: Any) -> int:
@@ -585,15 +688,18 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception:
                 self._json(400, {"ok": False, "error": "bad json"})
                 return
-            cur = load_view()
-            seq = int(cur.get("seq") or 0) + 1
-            view = {"seq": seq, "place": str(body.get("place") or "picker"),
-                    "pack": str(body.get("pack") or ""), "color": body.get("color"),
-                    "by": str(body.get("by") or "")[:40], "at": time.time()}
-            if view["place"] not in ("picker", "filed", "pack"):
+            with _view_lock:
+                cur = load_view()
+                seq = int(cur.get("seq") or 0) + 1
+                view = {"seq": seq, "place": str(body.get("place") or "picker"),
+                        "pack": str(body.get("pack") or ""), "color": body.get("color"),
+                        "by": str(body.get("by") or "")[:40], "at": time.time()}
+                ok = view["place"] in ("picker", "filed", "pack")
+                if ok:
+                    save_view(view)
+            if not ok:
                 self._json(400, {"ok": False, "error": "place must be picker, filed or pack"})
                 return
-            save_view(view)
             self._json(200, {"ok": True, "view": view})
             return
         if path != "/api/favorites":
@@ -657,6 +763,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return
         self._json(404, {"ok": False, "error": "missing"})
 
+    @favs_transaction
     def do_DELETE(self) -> None:
         path = urlparse(self.path).path
         prefix = "/api/favorites/"
@@ -678,11 +785,18 @@ class Handler(SimpleHTTPRequestHandler):
         self._json(200, {"ok": True, "colors": doc["colors"]})
 
 
+class Server(ThreadingHTTPServer):
+    # Accept a burst of simultaneous filings instead of resetting connections.
+    request_queue_size = 128
+    daemon_threads = True
+
+
 def main() -> None:
     SAFE.mkdir(parents=True, exist_ok=True)
-    if not FAVS.is_file():
-        save_favs(empty_doc())
-    httpd = ThreadingHTTPServer((HOST, PORT), Handler)
+    with _fav_lock:
+        if not os.path.lexists(FAVS):
+            save_favs(empty_doc())
+    httpd = Server((HOST, PORT), Handler)
     print(f"clrCAT · {SKU} · http://{HOST}:{PORT}/")
     try:
         httpd.serve_forever()
