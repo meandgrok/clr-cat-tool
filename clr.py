@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "prod" / "clr_sys"))
 import server as S  # noqa: E402
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 
 def out(args, obj, text):

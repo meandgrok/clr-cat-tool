@@ -4,8 +4,8 @@
 
 - **ROM:** clrCAT
 - **SKU:** `cc.clr`
-- **ROM version:** `0.1.0`
-- **Manual version:** `1.1` (matches `clr.py` v0.1.0)
+- **ROM version:** `0.1.1`
+- **Manual version:** `1.1` (matches `clr.py` v0.1.1)
 - **What you can accomplish:** look up filed colors and the built-in palette packs, file a color the owner asks for, rename or retag a filed color, point the open clrCAT window at the picker, the filed colors, a palette pack, or a color, and say whether the desktop eyedropper is available on this computer.
 
 ## 2. Connect

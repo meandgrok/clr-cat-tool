@@ -16,7 +16,7 @@
   "producer": "CC",
   "producer_chip": "cc",
   "category": "Catalogs, Media & Skins",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "drive": {
     "standard": "1",
     "manual": "DRIVE.md",

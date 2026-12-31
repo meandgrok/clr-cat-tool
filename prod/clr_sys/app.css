@@ -523,3 +523,37 @@ body.seated .rw-win-bar { display: none; }
   }
   #app #picker-host .cp .cp-chip button { grid-column: 2; grid-row: 1; padding: 2px 8px; }
 }
+
+/* Slim palette strip: auto-collapses below 720px. The collapsed rail keeps its toggle
+   and shows a dot for each palette pack, so every catalog is still one click away. */
+#app .rw-body.is-rail-shut .rw-place .rw-place-dot { display: block; }
+@media (max-width: 719px) {
+  #app .rw-body.is-slim.is-rail-shut { grid-template-columns: 52px minmax(0, 1fr); }
+  #app .rw-body.is-slim > .rw-canvas { padding: 12px 12px 20px; }
+  #app .rw-body.is-slim .rw-canvas-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 12px; }
+  #app .rw-body.is-slim .rw-canvas-head h1 { font-size: 18px; min-width: 0; overflow-wrap: anywhere; }
+  #app .rw-body.is-slim .rw-head-actions { gap: 2px; max-width: 100%; }
+  #app .rw-body.is-slim .picker-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  #app .rw-body.is-slim #picker-host .cp { gap: 10px; }
+  #app .rw-body.is-slim .pick-note:empty { display: none; }
+  #app .rw-body.is-slim .side-card { padding: 10px; }
+  #app .rw-body.is-slim .pack-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
+  #app .rw-body.is-slim .pack-card .sw { height: 44px; }
+  #app .rw-body.is-slim .pack-card .cap { display: block; padding: 5px 7px; font-size: 12px; overflow-wrap: anywhere; }
+  #app .rw-body.is-slim .fav-row { padding: 6px; }
+  #app .rw-body.is-slim .fav-open .chip { width: 30px; height: 30px; flex-basis: 30px; }
+  #app .rw-body.is-slim .fav-name { overflow-wrap: anywhere; }
+  #app .rw-body.is-slim .rw-inline-form { grid-template-columns: minmax(0, 1fr); }
+  #app .rw-body .rw-rail .rw-place span:not(.rw-place-dot):not(.count) { min-width: 0; }
+  .rw-title-sep, .rw-title-sub { display: none; }
+}
+@media (max-width: 280px) {
+  #app .rw-body.is-slim .rw-canvas-head h1 { width: 100%; }
+  #app .rw-body.is-slim #picker-host .cp .cp-chip { grid-template-columns: minmax(0, 1fr); }
+  #app .rw-body.is-slim #picker-host .cp .cp-chip button { grid-column: 1; grid-row: 3; }
+}
+
+#app .rw-body.is-slim.is-rail-shut .rw-place-dot {
+  width: 16px; height: 16px; flex-basis: 16px;
+  border-color: color-mix(in srgb, var(--clr-mute) 75%, transparent);
+}

@@ -12,7 +12,7 @@
     packs: [],
     place: "picker",
     pack: "",
-    railShut: localStorage.getItem("cc.clr.rail") ? localStorage.getItem("cc.clr.rail") === "shut" : window.innerWidth < 720,
+    railShut: window.innerWidth < 720 || localStorage.getItem("cc.clr.rail") === "shut",
     query: "",
     selectedId: "",
     fileOpen: false,
@@ -207,7 +207,7 @@
           <button type="button" class="rw-win-ctrl" tabindex="-1">×</button>
         </div>
       </header>
-      <div class="rw-body ${state.railShut ? "is-rail-shut" : ""}">
+      <div class="rw-body ${state.railShut ? "is-rail-shut" : ""}${narrowRail ? " is-slim" : ""}">
         <aside class="rw-rail" aria-label="clrCAT places">
           <div class="rw-rail-top">
             <label class="rw-rail-search">
@@ -220,12 +220,12 @@
           </div>
           <div class="rw-rail-scroll">
             <div class="rw-rail-label">Places</div>
-            <button type="button" class="rw-place ${place === "picker" ? "is-on" : ""}" data-place="picker" data-tip="Picker">${ic("rw-ic-picker")}<span>Picker</span></button>
-            <button type="button" class="rw-place ${place === "filed" ? "is-on" : ""}" data-place="filed" data-tip="Filed colors">${ic("rw-ic-filed")}<span>Filed colors</span><span class="count">${state.favorites.length}</span></button>
+            <button type="button" class="rw-place ${place === "picker" ? "is-on" : ""}" data-place="picker" data-tip="Picker" aria-label="Picker">${ic("rw-ic-picker")}<span>Picker</span></button>
+            <button type="button" class="rw-place ${place === "filed" ? "is-on" : ""}" data-place="filed" data-tip="Filed colors" aria-label="Filed colors">${ic("rw-ic-filed")}<span>Filed colors</span><span class="count">${state.favorites.length}</span></button>
             <div class="rw-rail-label">Palette packs</div>
             ${packs.map((p) => {
               const first = packColor((p.colors || [])[0] || { hex: "#888888" });
-              return `<button type="button" class="rw-place ${place === "pack" && state.pack === p.id ? "is-on" : ""}" data-pack="${esc(p.id)}" data-tip="${esc(p.name)}"><span class="rw-place-dot" style="--sw:${esc(rgbaOf(first))}"></span><span>${esc(p.name)}</span><span class="count">${(p.colors || []).length}</span></button>`;
+              return `<button type="button" class="rw-place ${place === "pack" && state.pack === p.id ? "is-on" : ""}" data-pack="${esc(p.id)}" data-tip="${esc(p.name)}" aria-label="${esc(p.name)}"><span class="rw-place-dot" style="--sw:${esc(rgbaOf(first))}"></span><span>${esc(p.name)}</span><span class="count">${(p.colors || []).length}</span></button>`;
             }).join("")}
           </div>
         </aside>
@@ -388,10 +388,38 @@
     }
   }
 
+  // Below this width clrCAT becomes a slim palette strip. Manual changes while narrow
+  // are temporary, so widening restores the sidebar the person chose on a wide window.
+  const SLIM_WIDTH = 720;
+  let narrowRail = window.innerWidth < SLIM_WIDTH;
+
+  function applyRail() {
+    const body = app.querySelector(".rw-body");
+    if (!body) return;
+    body.classList.toggle("is-rail-shut", state.railShut);
+    body.classList.toggle("is-slim", narrowRail);
+    const btn = document.getElementById("btn-rail");
+    if (btn) {
+      const label = state.railShut ? "Expand rail" : "Collapse rail";
+      btn.setAttribute("aria-expanded", String(!state.railShut));
+      btn.setAttribute("aria-label", label);
+      btn.setAttribute("data-tip", label + " (Ctrl+B)");
+    }
+    tipEl.hidden = true;
+  }
+
+  window.addEventListener("resize", () => {
+    const narrow = window.innerWidth < SLIM_WIDTH;
+    if (narrow === narrowRail) return;
+    narrowRail = narrow;
+    state.railShut = narrow || localStorage.getItem("cc.clr.rail") === "shut";
+    applyRail();
+  });
+
   function toggleRail() {
     state.railShut = !state.railShut;
-    localStorage.setItem("cc.clr.rail", state.railShut ? "shut" : "open");
-    render();
+    if (!narrowRail) localStorage.setItem("cc.clr.rail", state.railShut ? "shut" : "open");
+    applyRail();
   }
   function goPlace(place) {
     if (state.view === "picker" && place !== "picker") return;

@@ -81,6 +81,11 @@ at `/mypi/libs/colorpick/`. The library is looked up in this order:
 The shared skin loader (`dsc-load.js`) is optional: when no Surface is running,
 CLR Cat falls back to its own card-catalog paper look.
 
+## Slim mode
+
+Below 720 pixels wide, clrCAT collapses its sidebar into a slim palette strip. Widening the
+window restores the sidebar as it was before. You can still open or close the sidebar yourself.
+
 ## Running inside a ROM desk
 
 `prod/run-in-deck-host.py` opens CLR Cat as a small companion window that
